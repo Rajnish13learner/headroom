@@ -352,12 +352,12 @@ more permissive** - so a tenant cannot raise its own upload limit to 100MB.
 
 **Why.** Six numbers cover what real policy variation actually is at this stage, and they
 are editable by HR without a deploy. The ceilings keep one tenant from degrading the
-platform for the others. Presets remain useful as *starting values* (Phase 3), which is a
-different thing from being the mechanism.
+platform for the others. Presets remain useful as *starting values*, which is a
+different thing from being the mechanism, and are not built.
 
 **Trade-off accepted.** It does not express conditional policy ("directors may book twelve
-months ahead"). That is the versioned workflow engine in Phase 3, and policy-as-columns is
-the thing it will replace. Requests already in flight keep the rules they were submitted
+months ahead"). A versioned workflow engine would replace
+policy-as-columns when that is wanted; it is designed in RESEARCH §7.2 and not built. Requests already in flight keep the rules they were submitted
 under, because the approval chain is recorded on the request when it is created.
 
 **Supersedes** the policy half of D-004 (validation rules), which described these as
@@ -394,5 +394,5 @@ deleting a department that still has people in it, an invitation token replayed 
 used. Each has a test.
 
 **Trade-off accepted.** Invitation links are copied by the administrator and sent by hand -
-there is no mail delivery yet (Phase 4). The UI says so rather than showing a "sent!" toast
-for a message nobody sent.
+there is no mail delivery. The UI says so rather than showing a "sent!" toast for a message
+nobody sent.

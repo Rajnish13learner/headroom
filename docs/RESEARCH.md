@@ -112,7 +112,9 @@ Agent features worth building, ranked by value against the time they take:
 - Email/Slack notifications: would hook onto the same domain events that write audit rows.
 - SSO/OIDC: we use local JWT auth for the demo.
 
-Items 1-4 are now Headroom's Phase 2-4 roadmap; §7 below is the research behind them.
+Items 1-4 remain out of scope in Headroom, for the reasons the README gives. §7 below is
+the research behind them, so that choosing to build one later starts from a design rather
+than a blank page.
 
 ---
 
@@ -166,9 +168,12 @@ every id-bearing endpoint answers **404** rather than 403 for another tenant's o
 "exists but forbidden" is itself a disclosure. Opaque ids remain the stronger answer and are
 a migration, not a redesign, because ids are already surrogate keys.
 
-## 7. The next phases (researched, not yet built)
+## 7. Designed, not built
 
-### 7.1 Balances as an append-only ledger (Phase 2)
+Research for the three things most often asked of a leave product that Headroom does not
+do. Written down so the decision not to build them is a decision rather than an omission.
+
+### 7.1 Balances as an append-only ledger
 Mutable balance columns lose history and cannot answer "why is this number what it is".
 Production systems use an append-only ledger: accruals, deductions and **reversals** as new
 rows, never updates. Requirements that came out of this: an **idempotency key** per accrual
@@ -176,13 +181,13 @@ run (so a retried monthly job does not double-credit), periodic **snapshots** so
 is not a full-table sum forever, and reversal rather than deletion so a cancelled leave
 leaves a trail. This fits the existing audit/transaction pattern directly.
 
-### 7.2 Versioned workflow templates (Phase 3)
+### 7.2 Versioned workflow templates
 If an approval chain is configurable, it will be changed - and changing it must not rewrite
 history or strand in-flight requests. The pattern is a **versioned template**, with each
 request instance pinned to the version that was active when it was submitted. Headroom's
 approval steps are already rows rather than columns, so this is additive.
 
-### 7.3 Holiday calendars belong to a work location (Phase 2)
+### 7.3 Holiday calendars belong to a work location
 The common mistake is one holiday calendar per company. A company with people in two
 countries has two sets of public holidays, and the calendar that applies follows the
 **employee's work location**, not the employer. Same for working weeks: Sunday-Thursday is

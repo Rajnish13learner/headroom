@@ -1,5 +1,8 @@
 # Headroom
 
+**Live demo: https://headroom-07hj.onrender.com** · sign in with any account on the page,
+or create your own workspace. Free instance, so the first load can take 30-60s.
+
 ![Python](https://img.shields.io/badge/Python-3.11-3776AB) ![FastAPI](https://img.shields.io/badge/FastAPI-0.162-009688) ![React](https://img.shields.io/badge/React-19-61DAFB) ![Postgres](https://img.shields.io/badge/PostgreSQL-17-4169E1) ![LangGraph](https://img.shields.io/badge/LangGraph-1.2-1C3C3C)
 
 Multi-tenant leave and absence management. Any company signs up, invites its people, sets
@@ -14,12 +17,17 @@ hospital ward or a support rota as it is of an airline.
 
 <p align="center"><img src="docs/screenshots/05-approver-sheet-copilot.png" width="820" alt="Approver reviewing a request with the AI co-pilot"></p>
 
-> **Provenance.** Headroom began as [akasa-leave-management](https://github.com/Achindra2003/akasa-leave-management),
-> a single-tenant leave portal built for one airline, and is used here with its author's
-> permission. The revamp into a multi-tenant product - tenancy, row-level security, the
-> workspace console and per-organisation policy - is documented from [D-100](docs/DECISIONS.md)
-> onwards. The original decisions (D-001..D-024) are kept intact, because they are still
-> why the thing is shaped the way it is.
+> **Where this came from.** Headroom began as
+> [akasa-leave-management](https://github.com/Achindra2003/akasa-leave-management), a
+> single-tenant leave portal built for one airline, used here with its author's permission.
+> Turning it into something any company can sign up for meant retrofitting tenancy into a
+> schema where no table knew whose row it was - and the interesting part was not writing the
+> policies, it was proving they hold. The revamp is documented from
+> [D-100](docs/DECISIONS.md) onwards; the original decisions (D-001..D-024) are kept intact,
+> because they are still why the thing is shaped the way it is.
+>
+> If you only read one thing, read [the isolation suite](backend/tests/integration/test_tenancy.py)
+> and the mutation-test table below. Everything else here is ordinary; that part is not.
 
 ## Multi-tenancy, and why it is the first thing in this README
 
@@ -38,7 +46,7 @@ would answer "does this person work for another customer on this platform?" thro
 duplicate-key error, which no amount of correct policy would close.
 
 [`tests/integration/test_tenancy.py`](backend/tests/integration/test_tenancy.py) is a CI
-gate: 22 tests across the database, the API and the schema's own invariants. It is
+gate: 23 tests across the database, the API and the schema's own invariants. It is
 **mutation-tested**, which is the part that makes it worth anything:
 
 | Deliberate break | Result |
@@ -49,6 +57,14 @@ gate: 22 tests across the database, the API and the schema's own invariants. It 
 | Add a tenant-blind unique index on `users.email` | fails |
 | Remove the application-level `org_id` filters, leave RLS | **passes** - the database is a real backstop, not decoration |
 | Remove both layers | 11 tests fail, including the API probes |
+
+The same screen in two companies on one deployment - each sees its own people, its own
+policy, its own timezone, and nothing of the other:
+
+<p align="center">
+  <img src="docs/screenshots/13-workspace-settings.png" width="49%" alt="Northwind Logistics workspace settings">
+  <img src="docs/screenshots/14-second-workspace-settings.png" width="49%" alt="Meridian Health workspace settings">
+</p>
 
 ---
 
@@ -294,29 +310,43 @@ e2e/smoke.py       multi-role browser test
 Dockerfile · docker-compose.yml · render.yaml · .github/workflows/ci.yml
 ```
 
-## Known limitations (stated plainly)
+## What it does not do, and why
 
-Headroom is being built in phases. Phase 1 - tenancy, isolation and workspace
-administration - is done; what follows is what is not.
+Two different things get called a limitation, and conflating them is dishonest, so they are
+separated here.
 
-- **No leave balances, accrual or carry-forward.** Everyone can apply for anything within
-  the span and horizon limits. The design is in RESEARCH §5 (append-only ledger with
-  reversals, idempotency keys and periodic snapshots) and fits on top of the existing
-  audit/transaction pattern. *Phase 2.*
-- **One leave type.** No sick/annual/parental distinction, and so no per-type rules. *Phase 2.*
-- **No holiday calendars or per-person working weeks.** Weekends and holidays count toward
+**Scope decisions - researched, designed, deliberately not built.**
+
+- **No leave balances, accrual or carry-forward.** Everyone may apply for anything inside
+  the span and horizon limits. The design is in [RESEARCH §7.1](docs/RESEARCH.md): an
+  append-only ledger with reversals, an idempotency key per accrual run so a retried
+  monthly job cannot double-credit, and periodic snapshots so a balance is not a
+  full-table sum forever. It was left out because it is table stakes that every competitor
+  has, and because it rewrites the day-counting function that the escalation threshold -
+  and therefore all approval routing - depends on. That is the riskiest change available
+  and the least distinctive.
+- **The approval chain is two levels, in code rather than configuration.** Routing is a
+  pure function ([`workflow.py`](backend/app/domain/workflow.py)) and approval steps are
+  already rows rather than columns, so a versioned N-level engine is additive when it is
+  wanted. [RESEARCH §7.2](docs/RESEARCH.md) covers why instances must pin the template
+  version active at submit.
+- **Holiday calendars and per-person working weeks.** Weekends and holidays count toward
   the escalation threshold (calendar days, [D-002](docs/DECISIONS.md)); the working-day
-  count is shown for information. Calendars belong to an employee's **work location**, not
-  to the company, which is the part most implementations get wrong. *Phase 2.*
-- **The approval chain is two levels and is code, not configuration.** Routing is a pure
-  function ([`workflow.py`](backend/app/domain/workflow.py)) and steps are already rows, so
-  the schema is ready; the versioned, per-workspace N-level engine is *Phase 3*.
-- **Invitation links are copied and sent by hand.** There is no mail delivery, and the UI
-  says so rather than claiming to have sent something. The `notifications` table is designed
-  to be the outbox. No SSO. *Phase 4.*
-- **Not yet deployed.** The inherited build had a live Render instance; this one runs
-  locally (`docker compose up`) until the new deployment is stood up.
-- **Coverage is per team, not per skill or licence** (e.g. who is certified for a task).
-  Scanned image documents get signal checks only (no OCR).
-- **Documents live in Postgres** (`bytea`, fine at demo scale, [D-007](docs/DECISIONS.md)). Moving to S3 means pulling the `Attachment.content` reads and writes (two call sites in `LeaveService`) behind a storage interface. That interface was planned but not built in the time box.
-- The offline demo model understands a small date grammar. A real LLM handles free-form text (see EVALS).
+  count is shown for information. The design is in [RESEARCH §7.3](docs/RESEARCH.md), and
+  the part most implementations get wrong is that a calendar follows the employee's **work
+  location**, not the employer.
+
+**Simply not built.** No qualification offered for these - they are gaps, not judgements.
+
+- **No email or Slack delivery, and no SSO.** Invitation links are copied by the
+  administrator and sent by hand; the UI says so rather than showing a "sent!" toast for a
+  message nobody sent. The `notifications` table is shaped to be the outbox.
+- **One leave type.** No sick/annual/parental distinction, so no per-type rules.
+- **Documents live in Postgres** (`bytea`, fine at this scale, [D-007](docs/DECISIONS.md)).
+  Moving to object storage means putting the two `Attachment.content` call sites in
+  `LeaveService` behind a storage interface. That interface was planned and not built.
+- **Coverage is per team, not per skill or licence.** Scanned image documents get signal
+  checks only; there is no OCR.
+- **No per-tenant rate limiting, and no tenant-scoped backup or restore.** Limits are per
+  IP and per account, and recovery is whole-database. See
+  [SECURITY_AND_SCALE §6.6](docs/SECURITY_AND_SCALE.md).
