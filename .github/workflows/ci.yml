@@ -30,6 +30,35 @@ jobs:
       # Called out separately so a cross-tenant leak is never buried in a 136-line summary.
       - name: Tenant isolation gate
         run: uv run pytest tests/integration/test_tenancy.py -q
+
+      # The suite above connects as a superuser, which bypasses row security entirely and
+      # therefore proves less than it appears to - three tests once passed only because of
+      # it. Production connects as a non-superuser owner (Supabase's `postgres`), where
+      # FORCE ROW LEVEL SECURITY actually binds and an unbound session reads nothing. Run
+      # the whole suite that way too, so the configuration that ships is the one tested.
+      - name: Full suite as a non-superuser owner (the production shape)
+        env:
+          PGPASSWORD: headroom
+        run: |
+          psql -h localhost -U headroom -d headroom_test -v ON_ERROR_STOP=1 <<'SQL'
+          CREATE ROLE app_owner LOGIN PASSWORD 'ownerpw' NOSUPERUSER NOCREATEDB NOCREATEROLE;
+          -- headroom_app already exists, created by the superuser run above, so app_owner
+          -- cannot grant it to itself. This is the same GRANT the migration tells a
+          -- deployer to run, and the reason it now verifies instead of staying silent.
+          DO $$ BEGIN
+            IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'headroom_app') THEN
+              GRANT headroom_app TO app_owner;
+            END IF;
+          END $$;
+          SQL
+          psql -h localhost -U headroom -d postgres -v ON_ERROR_STOP=1 \
+            -c 'CREATE DATABASE headroom_rls OWNER app_owner;'
+          TEST_DATABASE_URL='postgresql+psycopg://app_owner:ownerpw@localhost:5432/headroom_rls' \
+            uv run pytest -q
+          echo '--- an unbound session must read nothing here ---'
+          PGPASSWORD=ownerpw psql -h localhost -U app_owner -d headroom_rls -tAc \
+            'SELECT count(*) FROM users' | tr -d '[:space:]' | grep -qx 0 \
+            || { echo 'FAIL: unbound session could read tenant rows'; exit 1; }
       - name: Agent evals (offline golden set)
         run: uv run python -m evals.run_evals
 

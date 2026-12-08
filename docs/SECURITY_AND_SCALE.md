@@ -150,7 +150,39 @@ Cross-tenant disclosure does not require reading a row.
 | LangGraph checkpoints | the one store RLS does not cover. Thread ids are prefixed `o{org}-u{user}-` and ownership is checked before a thread is read |
 | Invitation tokens | `o{org_id}.{secret}`, SHA-256 hashed at rest; the prefix binds the tenant before any lookup, so acceptance never reads across tenants |
 
-### 6.4 Known gaps
+### 6.4 Both configurations are tested, because only one of them is production
+
+Local development connects as a superuser, which bypasses row security entirely. That is
+convenient and it is also a trap: a suite that only ever runs that way proves less than it
+looks like it proves. Three tests in this repo passed solely because of it - they read and
+wrote through unbound sessions, which a superuser is happy to serve and a production role
+is not.
+
+CI therefore runs the whole suite twice: once as the superuser, and once as a
+**non-superuser owner**, which is the shape of Supabase's `postgres` user. The second run
+also asserts that an unbound session reads zero rows, which is the claim `db.py` makes and
+could not previously demonstrate.
+
+That second configuration is what caught the migration bug in 6.5.
+
+### 6.5 A silent failure that would have reached production
+
+The migration grants `headroom_app` to the connecting role and the grant was wrapped in
+`EXCEPTION WHEN OTHERS THEN NULL`, reasoning that a superuser can already `SET ROLE` and
+re-granting is harmless. True of superusers; production is where the connection is not one.
+
+Run against a non-superuser owner, the migration reported success and then:
+
+    psql> SET ROLE headroom_app;
+    ERROR:  permission denied to set role "headroom_app"
+
+Every authenticated request would have returned 500, with nothing in the migration output
+to explain it. From PostgreSQL 16, `CREATEROLE` only permits granting roles you created
+yourself, so this fails whenever the role already exists. The grant now catches only the
+specific conditions it should and is followed by a `pg_has_role` check that raises with the
+command needed to fix it.
+
+### 6.6 Known gaps
 
 - **Uploaded files share one table** (`attachments.content`, `bytea`) with RLS as the only
   separation. Per-tenant encryption keys are not implemented; a policy bug would expose

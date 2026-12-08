@@ -130,11 +130,13 @@ async def test_prompt_injection_in_reason_cannot_approve(client: httpx.AsyncClie
 async def test_runs_are_traced(client: httpx.AsyncClient, org: Org, app: object) -> None:
     from sqlalchemy import select
 
-    from app.core.db import get_sessionmaker
+    from app.core.db import open_session
     from app.models import AgentRun
 
     await chat(client, org, "emp", "leave tomorrow for errands")
-    async with get_sessionmaker()() as s:
+    # Bound, not raw: an unbound session reads nothing once the connecting role is not a
+    # superuser, which is how production runs.
+    async with open_session(org.org_id) as s:
         runs = (await s.scalars(select(AgentRun))).all()
     assert runs and runs[0].steps and runs[0].provider == "fake"
 

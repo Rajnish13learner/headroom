@@ -39,11 +39,15 @@ async def test_department_blackout_only_applies_to_that_department(
 ) -> None:
     from sqlalchemy import select
 
-    from app.core.db import get_sessionmaker
+    from app.core.db import open_session
     from app.models import Department
 
-    async with get_sessionmaker()() as s:
+    async with open_session(org.org_id) as s:
         eng_id = await s.scalar(select(Department.id).where(Department.name == "Eng"))
+    # The point of the test is that the freeze is scoped to one department, so a None id
+    # here would create a global one and the assertions below would pass for the wrong
+    # reason. They did exactly that while this read was unbound.
+    assert eng_id is not None
     await blackout(client, org, 10, 12, departmentId=eng_id)
     inside = (await apply(client, org, "emp", 11, 11)).json()  # Eng
     outside = (await apply(client, org, "outsider", 11, 11)).json()  # dept X

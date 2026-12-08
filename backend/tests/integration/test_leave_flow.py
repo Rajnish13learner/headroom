@@ -310,19 +310,23 @@ async def test_audit_log_is_append_only_in_the_database(app: object, org: Org) -
     from sqlalchemy import text
     from sqlalchemy.exc import DBAPIError
 
-    from app.core.db import get_engine
+    from app.core.db import open_session
 
-    async with get_engine().begin() as conn:
-        await conn.execute(
+    async with open_session(org.org_id) as s:
+        await s.execute(
             text(
                 "INSERT INTO audit_logs (org_id, channel, action, entity) "
                 "VALUES (:org, 'system', 'x', 'y')"
             ),
             {"org": org.org_id},
         )
+        await s.commit()
+    # The trigger, not row security, is what must stop this - so the session is bound and
+    # the row is plainly visible to it.
     with pytest.raises(DBAPIError, match="append-only"):
-        async with get_engine().begin() as conn:
-            await conn.execute(text("UPDATE audit_logs SET action = 'tampered'"))
+        async with open_session(org.org_id) as s:
+            await s.execute(text("UPDATE audit_logs SET action = 'tampered'"))
+            await s.commit()
 
 
 async def test_health_and_ready(app: object) -> None:
