@@ -4,7 +4,7 @@ import { useEffect, useState, type ButtonHTMLAttributes, type ReactNode } from '
 
 type Variant = 'primary' | 'secondary' | 'ghost' | 'danger' | 'success'
 const VARIANTS: Record<Variant, string> = {
-  primary: 'bg-accent-deep text-white hover:bg-[#963608] shadow-[0_1px_2px_rgb(181_65_11/0.35)]',
+  primary: 'bg-accent-deep text-white hover:bg-[#3730a3] shadow-[0_1px_2px_rgb(67_56_202/0.35)]',
   secondary: 'bg-surface text-ink shadow-lift hover:bg-inset',
   ghost: 'text-ink-2 hover:bg-inset hover:text-ink',
   danger: 'bg-surface text-declined shadow-lift hover:bg-declined-wash',
@@ -89,6 +89,10 @@ export function Skeleton({ rows = 3 }: { rows?: number }) {
 }
 
 export function ErrorNote({ error }: { error: unknown }) {
+  // Renders nothing when there is no error, so callers can pass a mutation's `error`
+  // straight in without guarding it. Without this it announces a failure that never
+  // happened - to a screen reader as well, since the box is role="alert".
+  if (!error) return null
   const msg = error instanceof Error ? error.message : 'Something went wrong.'
   return (
     <div role="alert" className="m-4 rounded-[var(--radius-control)] bg-declined-wash px-4 py-3 text-[13px] text-declined">

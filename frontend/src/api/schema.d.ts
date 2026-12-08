@@ -4,6 +4,26 @@
  */
 
 export interface paths {
+    "/api/v1/auth/signup": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Signup
+         * @description Create a workspace. The creator becomes its first HR administrator.
+         */
+        post: operations["signup_api_v1_auth_signup_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/auth/login": {
         parameters: {
             query?: never;
@@ -15,6 +35,26 @@ export interface paths {
         put?: never;
         /** Login */
         post: operations["login_api_v1_auth_login_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/accept-invitation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Accept Invite
+         * @description Set a password from an invitation link and sign in.
+         */
+        post: operations["accept_invite_api_v1_auth_accept_invitation_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -38,6 +78,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/auth/workspace/{slug}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Workspace Lookup
+         * @description Confirm a workspace address exists, so the sign-in form can show its name.
+         *
+         *     Deliberately minimal: a name, nothing about who is in it. An attacker learns only
+         *     whether a slug is taken, which they would also learn from sign-up.
+         */
+        get: operations["workspace_lookup_api_v1_auth_workspace__slug__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/auth/demo-accounts": {
         parameters: {
             query?: never;
@@ -47,9 +110,204 @@ export interface paths {
         };
         /**
          * Demo Accounts
-         * @description One-click demo logins for assessors. Disabled when demo data isn't seeded.
+         * @description One-click demo sign-ins, *including passwords*.
+         *
+         *     Gated on an explicit ``DEMO_MODE`` flag rather than on whether demo data happens to be
+         *     seeded: handing out working credentials is exactly the kind of thing that must require
+         *     someone to have said yes on purpose.
          */
         get: operations["demo_accounts_api_v1_auth_demo_accounts_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/org/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Settings */
+        get: operations["get_settings__api_v1_org_settings_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Update Settings */
+        patch: operations["update_settings_api_v1_org_settings_patch"];
+        trace?: never;
+    };
+    "/api/v1/org/overview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Overview */
+        get: operations["overview_api_v1_org_overview_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/org/timezones": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Timezones
+         * @description Timezones offered in the settings UI, rather than a free-text field to mistype.
+         */
+        get: operations["timezones_api_v1_org_timezones_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/org/departments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Departments
+         * @description Readable by anyone signed in: the apply form and people pickers need the names.
+         */
+        get: operations["list_departments_api_v1_org_departments_get"];
+        put?: never;
+        /** Create Department */
+        post: operations["create_department_api_v1_org_departments_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/org/departments/{dept_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Remove Department */
+        delete: operations["remove_department_api_v1_org_departments__dept_id__delete"];
+        options?: never;
+        head?: never;
+        /** Patch Department */
+        patch: operations["patch_department_api_v1_org_departments__dept_id__patch"];
+        trace?: never;
+    };
+    "/api/v1/org/people": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List People */
+        get: operations["list_people_api_v1_org_people_get"];
+        put?: never;
+        /** Create Person */
+        post: operations["create_person_api_v1_org_people_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/org/people/{user_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Person */
+        get: operations["get_person_api_v1_org_people__user_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Patch Person */
+        patch: operations["patch_person_api_v1_org_people__user_id__patch"];
+        trace?: never;
+    };
+    "/api/v1/org/people/{user_id}/resend-invitation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Resend Invitation */
+        post: operations["resend_invitation_api_v1_org_people__user_id__resend_invitation_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/org/directory": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Directory
+         * @description Names and reporting lines, for pickers anyone may use (manager, HOD, delegate).
+         *
+         *     Deliberately not ``/people``: it carries no e-mail, employee code or joining date, so
+         *     an ordinary employee can fill in a form without being handed the staff list.
+         */
+        get: operations["directory_api_v1_org_directory_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/org/today": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Org Today
+         * @description The organisation's current date, so the client never computes "today" in its own
+         *     timezone and disagrees with the server about whether a date is in the past.
+         */
+        get: operations["org_today_api_v1_org_today_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -68,6 +326,9 @@ export interface paths {
         /**
          * Policy
          * @description Policy is exposed so the UI mirrors server rules instead of hard-coding them.
+         *
+         *     It comes from the caller's organisation, so two customers on one deployment get their
+         *     own thresholds and the form they see matches the rules they are held to.
          */
         get: operations["policy_api_v1_policy_get"];
         put?: never;
@@ -388,10 +649,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /**
-         * Confirm
-         * @description Resume the paused graph with the human's decision (approve -> submit).
-         */
+        /** Confirm */
         post: operations["confirm_api_v1_ai_assistant_confirm_post"];
         delete?: never;
         options?: never;
@@ -661,6 +919,13 @@ export interface components {
             /** Checkpointer */
             checkpointer: string;
         };
+        /** AcceptInviteIn */
+        AcceptInviteIn: {
+            /** Token */
+            token: string;
+            /** Password */
+            password: string;
+        };
         /**
          * Action
          * @enum {string}
@@ -872,6 +1137,8 @@ export interface components {
             name: string;
             /** Email */
             email: string;
+            /** Workspace */
+            workspace: string;
             role: components["schemas"]["Role"];
             /** Title */
             title: string | null;
@@ -879,6 +1146,41 @@ export interface components {
             password: string;
             /** Blurb */
             blurb: string;
+        };
+        /** DepartmentIn */
+        DepartmentIn: {
+            /** Name */
+            name: string;
+            /** Hodid */
+            hodId?: number | null;
+        };
+        /** DepartmentOut */
+        DepartmentOut: {
+            /** Id */
+            id: number;
+            /** Name */
+            name: string;
+            /** Hodid */
+            hodId?: number | null;
+            /** Hodname */
+            hodName?: string | null;
+            /**
+             * Membercount
+             * @default 0
+             */
+            memberCount: number;
+        };
+        /** DepartmentPatch */
+        DepartmentPatch: {
+            /** Name */
+            name?: string | null;
+            /** Hodid */
+            hodId?: number | null;
+            /**
+             * Clearhod
+             * @default false
+             */
+            clearHod: boolean;
         };
         /** HTTPValidationError */
         HTTPValidationError: {
@@ -1015,8 +1317,19 @@ export interface components {
              */
             flaggedDocuments: number;
         };
-        /** LoginIn */
+        /**
+         * LoginIn
+         * @description Sign-in is scoped to a workspace.
+         *
+         *     E-mail alone is not an identity here: it is unique *within* an organisation, so the
+         *     same person can be in two customers' workspaces with one address (D-102).
+         */
         LoginIn: {
+            /**
+             * Workspace
+             * @description The organisation's workspace address (slug).
+             */
+            workspace: string;
             /**
              * Email
              * Format: email
@@ -1025,14 +1338,178 @@ export interface components {
             /** Password */
             password: string;
         };
+        /** OrgOut */
+        OrgOut: {
+            /** Id */
+            id: number;
+            /** Name */
+            name: string;
+            /** Slug */
+            slug: string;
+            /** Timezone */
+            timezone: string;
+            /** Industrypreset */
+            industryPreset?: string | null;
+        };
+        /** OrgOverviewOut */
+        OrgOverviewOut: {
+            /** People */
+            people: number;
+            /** Activepeople */
+            activePeople: number;
+            /** Pendinginvitations */
+            pendingInvitations: number;
+            /** Departments */
+            departments: number;
+            /** Leaverequests */
+            leaveRequests: number;
+        };
+        /** OrgSettingsIn */
+        OrgSettingsIn: {
+            /** Name */
+            name?: string | null;
+            /** Timezone */
+            timezone?: string | null;
+            /** Escalationthresholddays */
+            escalationThresholdDays?: number | null;
+            /** Maxspandays */
+            maxSpanDays?: number | null;
+            /** Maxadvancedays */
+            maxAdvanceDays?: number | null;
+            /** Maxuploadmb */
+            maxUploadMb?: number | null;
+            /** Maxdocuments */
+            maxDocuments?: number | null;
+            /** Minteamavailableratio */
+            minTeamAvailableRatio?: number | null;
+        };
+        /** OrgSettingsOut */
+        OrgSettingsOut: {
+            /** Id */
+            id: number;
+            /** Name */
+            name: string;
+            /** Slug */
+            slug: string;
+            /** Timezone */
+            timezone: string;
+            /** Industrypreset */
+            industryPreset?: string | null;
+            /** Escalationthresholddays */
+            escalationThresholdDays: number;
+            /** Maxspandays */
+            maxSpanDays: number;
+            /** Maxadvancedays */
+            maxAdvanceDays: number;
+            /** Maxuploadmb */
+            maxUploadMb: number;
+            /** Maxdocuments */
+            maxDocuments: number;
+            /** Minteamavailableratio */
+            minTeamAvailableRatio: number;
+        };
+        /** PersonCreatedOut */
+        PersonCreatedOut: {
+            person: components["schemas"]["PersonOut"];
+            /**
+             * Invitationtoken
+             * @description Present when the person was invited. Until e-mail delivery exists this is returned so the administrator can pass on the link.
+             */
+            invitationToken?: string | null;
+        };
+        /** PersonIn */
+        PersonIn: {
+            /** Name */
+            name: string;
+            /**
+             * Email
+             * Format: email
+             */
+            email: string;
+            /** @default EMPLOYEE */
+            role: components["schemas"]["Role"];
+            /** Title */
+            title?: string | null;
+            /** Employeecode */
+            employeeCode?: string | null;
+            /** Managerid */
+            managerId?: number | null;
+            /** Departmentid */
+            departmentId?: number | null;
+            /** Joinedon */
+            joinedOn?: string | null;
+            /**
+             * Password
+             * @description Set a password directly instead of sending an invitation.
+             */
+            password?: string | null;
+        };
+        /** PersonOut */
+        PersonOut: {
+            /** Id */
+            id: number;
+            /** Name */
+            name: string;
+            /** Email */
+            email: string;
+            role: components["schemas"]["Role"];
+            /** Title */
+            title?: string | null;
+            /** Employeecode */
+            employeeCode?: string | null;
+            /** Departmentid */
+            departmentId?: number | null;
+            /** Department */
+            department?: string | null;
+            /** Managerid */
+            managerId?: number | null;
+            /** Managername */
+            managerName?: string | null;
+            /**
+             * Isactive
+             * @default true
+             */
+            isActive: boolean;
+            /** Joinedon */
+            joinedOn?: string | null;
+            /**
+             * Haspassword
+             * @default true
+             */
+            hasPassword: boolean;
+        };
+        /** PersonPatch */
+        PersonPatch: {
+            /** Name */
+            name?: string | null;
+            /** Email */
+            email?: string | null;
+            role?: components["schemas"]["Role"] | null;
+            /** Title */
+            title?: string | null;
+            /** Employeecode */
+            employeeCode?: string | null;
+            /** Managerid */
+            managerId?: number | null;
+            /** Departmentid */
+            departmentId?: number | null;
+            /** Joinedon */
+            joinedOn?: string | null;
+            /** Isactive */
+            isActive?: boolean | null;
+        };
         /** PolicyOut */
         PolicyOut: {
             /** Escalationthresholddays */
             escalationThresholdDays: number;
             /** Maxspandays */
             maxSpanDays: number;
+            /** Maxadvancedays */
+            maxAdvanceDays: number;
             /** Maxuploadmb */
             maxUploadMb: number;
+            /** Maxdocuments */
+            maxDocuments: number;
             /** Alloweddocumenttypes */
             allowedDocumentTypes: string[];
         };
@@ -1041,6 +1518,32 @@ export interface components {
          * @enum {string}
          */
         Role: "EMPLOYEE" | "MANAGER" | "HOD" | "HR_ADMIN";
+        /**
+         * SignupIn
+         * @description Create a workspace and its first HR administrator.
+         */
+        SignupIn: {
+            /** Organizationname */
+            organizationName: string;
+            /**
+             * Workspace
+             * @description Preferred workspace address. Derived from the company name if omitted.
+             */
+            workspace?: string | null;
+            /** Name */
+            name: string;
+            /**
+             * Email
+             * Format: email
+             */
+            email: string;
+            /** Password */
+            password: string;
+            /** Timezone */
+            timezone?: string | null;
+            /** Industrypreset */
+            industryPreset?: string | null;
+        };
         /** StatsOut */
         StatsOut: {
             /** Bystatus */
@@ -1111,6 +1614,7 @@ export interface components {
              * @default false
              */
             isApprover: boolean;
+            organization?: components["schemas"]["OrgOut"] | null;
         };
         /** ValidationError */
         ValidationError: {
@@ -1144,6 +1648,39 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    signup_api_v1_auth_signup_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SignupIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TokenOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     login_api_v1_auth_login_post: {
         parameters: {
             query?: never;
@@ -1154,6 +1691,39 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["LoginIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TokenOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    accept_invite_api_v1_auth_accept_invitation_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AcceptInviteIn"];
             };
         };
         responses: {
@@ -1197,6 +1767,39 @@ export interface operations {
             };
         };
     };
+    workspace_lookup_api_v1_auth_workspace__slug__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     demo_accounts_api_v1_auth_demo_accounts_get: {
         parameters: {
             query?: never;
@@ -1213,6 +1816,423 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DemoAccount"][];
+                };
+            };
+        };
+    };
+    get_settings__api_v1_org_settings_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrgSettingsOut"];
+                };
+            };
+        };
+    };
+    update_settings_api_v1_org_settings_patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OrgSettingsIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrgSettingsOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    overview_api_v1_org_overview_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrgOverviewOut"];
+                };
+            };
+        };
+    };
+    timezones_api_v1_org_timezones_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": string[];
+                };
+            };
+        };
+    };
+    list_departments_api_v1_org_departments_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DepartmentOut"][];
+                };
+            };
+        };
+    };
+    create_department_api_v1_org_departments_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DepartmentIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DepartmentOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    remove_department_api_v1_org_departments__dept_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                dept_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    patch_department_api_v1_org_departments__dept_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                dept_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DepartmentPatch"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DepartmentOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_people_api_v1_org_people_get: {
+        parameters: {
+            query?: {
+                includeInactive?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PersonOut"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_person_api_v1_org_people_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PersonIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PersonCreatedOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_person_api_v1_org_people__user_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                user_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PersonOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    patch_person_api_v1_org_people__user_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                user_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PersonPatch"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PersonOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    resend_invitation_api_v1_org_people__user_id__resend_invitation_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                user_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    directory_api_v1_org_directory_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    }[];
+                };
+            };
+        };
+    };
+    org_today_api_v1_org_today_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
                 };
             };
         };

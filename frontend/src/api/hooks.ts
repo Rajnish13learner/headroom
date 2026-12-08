@@ -13,7 +13,14 @@ import {
   type Schemas,
   type Blackout,
   type Coverage,
+  type Department,
+  type Directory,
   type Notice,
+  type OrgOverview,
+  type OrgSettings,
+  type Person,
+  type PersonIn,
+  type PersonPatch,
 } from './client'
 
 export const usePolicy = () =>
@@ -138,6 +145,118 @@ export const useNotifications = (enabled: boolean) =>
   })
 export const useBlackouts = () =>
   useQuery({ queryKey: ['blackouts'], queryFn: () => api<Blackout[]>('/blackouts') })
+// ---- workspace administration ----
+export const useOrgOverview = () =>
+  useQuery({ queryKey: ['org', 'overview'], queryFn: () => api<OrgOverview>('/org/overview') })
+export const useOrgSettings = () =>
+  useQuery({ queryKey: ['org', 'settings'], queryFn: () => api<OrgSettings>('/org/settings') })
+export const useTimezones = (enabled: boolean) =>
+  useQuery({
+    queryKey: ['timezones'],
+    queryFn: () => api<string[]>('/org/timezones'),
+    enabled,
+    staleTime: Infinity,
+  })
+export const usePeople = () =>
+  useQuery({ queryKey: ['org', 'people'], queryFn: () => api<Person[]>('/org/people') })
+export const useDepartments = () =>
+  useQuery({ queryKey: ['org', 'departments'], queryFn: () => api<Department[]>('/org/departments') })
+export const useDirectory = () =>
+  useQuery({
+    queryKey: ['org', 'directory'],
+    queryFn: () => api<Directory[]>('/org/directory'),
+    staleTime: 60_000,
+  })
+
+/** Anything that changes the org chart can change approver routing, so invalidate widely. */
+function useInvalidateOrg() {
+  const qc = useQueryClient()
+  return () =>
+    Promise.all(
+      ['org', 'delegate-candidates', 'coverage', 'team-calendar', 'approvals'].map((k) =>
+        qc.invalidateQueries({ queryKey: [k] }),
+      ),
+    )
+}
+
+export function useSaveOrgSettings() {
+  const invalidate = useInvalidateOrg()
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (body: Partial<OrgSettings>) =>
+      api<OrgSettings>('/org/settings', { method: 'PATCH', body }),
+    onSuccess: async () => {
+      toast.success('Settings saved')
+      // Policy is mirrored client-side on the apply form, and `me` carries the org name.
+      await Promise.all([
+        qc.invalidateQueries({ queryKey: ['policy'] }),
+        qc.invalidateQueries({ queryKey: ['me'] }),
+      ])
+      return invalidate()
+    },
+  })
+}
+
+export function useAddPerson() {
+  const invalidate = useInvalidateOrg()
+  return useMutation({
+    mutationFn: (body: PersonIn) =>
+      api<{ person: Person; invitationToken: string | null }>('/org/people', { body }),
+    onSuccess: (r) => {
+      toast.success(
+        r.invitationToken ? `${r.person.name} invited` : `${r.person.name} added`,
+      )
+      return invalidate()
+    },
+  })
+}
+
+export function useUpdatePerson() {
+  const invalidate = useInvalidateOrg()
+  return useMutation({
+    mutationFn: ({ id, ...body }: PersonPatch & { id: number }) =>
+      api<Person>(`/org/people/${id}`, { method: 'PATCH', body }),
+    onSuccess: () => {
+      toast.success('Saved')
+      return invalidate()
+    },
+  })
+}
+
+export function useResendInvitation() {
+  const invalidate = useInvalidateOrg()
+  return useMutation({
+    mutationFn: (id: number) =>
+      api<{ invitationToken: string }>(`/org/people/${id}/resend-invitation`, { body: {} }),
+    onSuccess: invalidate,
+  })
+}
+
+export function useSaveDepartment() {
+  const invalidate = useInvalidateOrg()
+  return useMutation({
+    mutationFn: ({ id, ...body }: { id?: number; name?: string; hodId?: number | null; clearHod?: boolean }) =>
+      id
+        ? api<Department>(`/org/departments/${id}`, { method: 'PATCH', body })
+        : api<Department>('/org/departments', { body }),
+    onSuccess: () => {
+      toast.success('Saved')
+      return invalidate()
+    },
+  })
+}
+
+export function useDeleteDepartment() {
+  const invalidate = useInvalidateOrg()
+  return useMutation({
+    mutationFn: (id: number) => api<void>(`/org/departments/${id}`, { method: 'DELETE' }),
+    onSuccess: () => {
+      toast.success('Department removed')
+      return invalidate()
+    },
+  })
+}
+
 export const useDelegateCandidates = (enabled: boolean) =>
   useQuery({
     queryKey: ['delegate-candidates'],

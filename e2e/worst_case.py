@@ -44,21 +44,21 @@ LONG_FILE = "Apollo-Hospitals-Bengaluru-Discharge-Summary-and-Medical-Fitness-Ce
 def main() -> None:
     pw_hash = None
     with psycopg.connect(DB, autocommit=True) as conn:
-        mgr = conn.execute("SELECT id, department_id, password_hash FROM users WHERE email='ananya@akasa.demo'").fetchone()
+        mgr = conn.execute("SELECT id, department_id, password_hash FROM users WHERE email='ananya@northwind.demo'").fetchone()
         assert mgr, "seed data missing"
         mgr_id, dept, pw_hash = mgr
         for name, local, title in PEOPLE:
             conn.execute(
                 "INSERT INTO users (name, email, password_hash, role, title, manager_id, department_id) "
                 "VALUES (%s, %s, %s, 'EMPLOYEE', %s, %s, %s) ON CONFLICT (email) DO NOTHING",
-                (name, f"{local}@akasa.demo", pw_hash, title, mgr_id, dept),
+                (name, f"{local}@northwind.demo", pw_hash, title, mgr_id, dept),
             )
 
     today = date.today()
     pdf = b"%PDF-1.4\n%worst-case\n"
     with httpx.Client(base_url=API, timeout=30) as c:
         def token(local: str) -> dict[str, str]:
-            r = c.post("/auth/login", json={"email": f"{local}@akasa.demo", "password": "Akasa@2026"})
+            r = c.post("/auth/login", json={"workspace": "northwind", "email": f"{local}@northwind.demo", "password": "Headroom@2026"})
             r.raise_for_status()
             return {"Authorization": f"Bearer {r.json()['accessToken']}"}
 

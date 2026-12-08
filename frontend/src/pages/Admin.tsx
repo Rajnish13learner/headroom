@@ -5,14 +5,29 @@ import type { LeaveStatus } from '../api/client'
 import { useAllRequests, useAudit, useStats } from '../api/hooks'
 import { LeaveRow, STATUS } from '../components/leave'
 import { BlackoutsPanel } from '../components/BlackoutsPanel'
+import { DepartmentsPanel } from '../components/DepartmentsPanel'
+import { PeoplePanel } from '../components/PeoplePanel'
+import { SettingsPanel } from '../components/SettingsPanel'
+import { useAuth } from '../auth'
 import { useOpenRequest, useUrlState } from '../lib/useUrlState'
 import { Card, Empty, ErrorNote, Skeleton } from '../components/ui'
 
 const ORDER: LeaveStatus[] = ['PENDING_MANAGER', 'PENDING_HOD', 'INFO_REQUESTED', 'APPROVED', 'REJECTED', 'CANCELLED']
 
+const TABS = [
+  ['requests', 'All requests'],
+  ['people', 'People'],
+  ['departments', 'Departments'],
+  ['blackouts', 'Blackout periods'],
+  ['settings', 'Settings'],
+  ['audit', 'Audit log'],
+] as const
+type Tab = (typeof TABS)[number][0]
+
 export default function Admin() {
+  const { org } = useAuth()
   const [status, setStatus] = useState<LeaveStatus | undefined>()
-  const [tab, setTab] = useUrlState<'requests' | 'audit' | 'blackouts'>('tab', 'requests')
+  const [tab, setTab] = useUrlState<Tab>('tab', 'requests')
   const [, setOpen] = useOpenRequest()
   const stats = useStats()
   const reqs = useAllRequests(status)
@@ -22,10 +37,13 @@ export default function Admin() {
   return (
     <div className="space-y-5">
       <div>
-        <h1 className="text-[28px] font-bold">Organisation overview</h1>
-        <p className="text-[13px] text-ink-3">Every request across departments, and the immutable audit trail.</p>
+        <h1 className="text-[28px] font-bold">{org?.name ?? 'Workspace'}</h1>
+        <p className="text-[13px] text-ink-3">
+          Your people, your policy, and the immutable record of every decision.
+        </p>
       </div>
 
+      {(tab === 'requests' || tab === 'audit') && (
       <Card className="p-5">
         {/* The distribution is the point, not a big total: lead with where requests are. */}
         <div className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1">
@@ -52,17 +70,22 @@ export default function Admin() {
           ))}
         </div>
       </Card>
+      )}
 
       <Card>
-        <div className="flex gap-1 border-b border-rule px-4 py-3" role="tablist">
-          {(['requests', 'audit', 'blackouts'] as const).map((t) => (
+        <div className="scroll-x flex gap-1 border-b border-rule px-4 py-3" role="tablist">
+          {TABS.map(([t, label]) => (
             <button key={t} role="tab" aria-selected={tab === t} onClick={() => setTab(t)}
-              className={`press rounded-full px-3.5 py-1.5 text-[13px] font-semibold ${tab === t ? 'bg-ink text-white' : 'text-ink-2 hover:bg-inset'}`}>
-              {t === 'requests' ? 'All requests' : t === 'audit' ? 'Audit log' : 'Blackout periods'}
+              className={`press shrink-0 rounded-full px-3.5 py-1.5 text-[13px] font-semibold ${tab === t ? 'bg-ink text-white' : 'text-ink-2 hover:bg-inset'}`}>
+              {label}
             </button>
           ))}
         </div>
-        {tab === 'blackouts' ? <BlackoutsPanel /> : tab === 'requests' ? (
+        {tab === 'people' ? <PeoplePanel />
+        : tab === 'departments' ? <DepartmentsPanel />
+        : tab === 'settings' ? <SettingsPanel />
+        : tab === 'blackouts' ? <BlackoutsPanel />
+        : tab === 'requests' ? (
           reqs.isLoading ? <Skeleton /> : reqs.error ? <ErrorNote error={reqs.error} /> : !reqs.data?.length ? <Empty icon={<ScrollText className="size-5" />} title="No requests" /> : (
             <div className="divide-y divide-rule">{reqs.data.map((l) => <LeaveRow key={l.id} leave={l} showEmployee onOpen={() => setOpen(l.id)} />)}</div>
           )

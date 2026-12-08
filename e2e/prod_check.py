@@ -1,6 +1,6 @@
 """Production verification that does not disturb the seeded demo story.
 
-    uv run --project backend python e2e/prod_check.py https://akasa-leave.onrender.com
+    uv run --project backend python e2e/prod_check.py https://headroom.onrender.com
 
 Checks: health, auth per role, RBAC/privacy, every read surface, the live LLM assistant
 (draft -> DISCARD, nothing submitted), live co-pilot, security controls (headers, upload
@@ -17,9 +17,10 @@ from datetime import date, timedelta
 
 import httpx
 
-BASE = (sys.argv[1] if len(sys.argv) > 1 else "https://akasa-leave.onrender.com").rstrip("/")
+BASE = (sys.argv[1] if len(sys.argv) > 1 else "https://headroom.onrender.com").rstrip("/")
 API = f"{BASE}/api/v1"
-PW = "Akasa@2026"
+PW = "Headroom@2026"
+WORKSPACE = "northwind"
 results: list[tuple[str, bool, str]] = []
 
 
@@ -37,7 +38,7 @@ async def main() -> int:
 
         tok: dict[str, dict[str, str]] = {}
         for who in ("rohan", "ananya", "vikram", "meera", "priya", "kabir"):
-            r = await c.post("/auth/login", json={"email": f"{who}@akasa.demo", "password": PW})
+            r = await c.post("/auth/login", json={"workspace": WORKSPACE, "email": f"{who}@northwind.demo", "password": PW})
             ok = r.status_code == 200
             if ok:
                 tok[who] = {"Authorization": f"Bearer {r.json()['accessToken']}"}
@@ -80,7 +81,7 @@ async def main() -> int:
         check("disguised .exe upload rejected (nothing written)", r.status_code == 422, r.json().get("fields", {}).get("documents", ""))
         codes = []
         for _ in range(11):
-            r = await c.post("/auth/login", json={"email": "ratelimit-probe@akasa.demo", "password": "x"})
+            r = await c.post("/auth/login", json={"workspace": WORKSPACE, "email": "ratelimit-probe@northwind.demo", "password": "x"})
             codes.append(r.status_code)
         check("login brute-force rate limited", codes[-1] == 429 and codes[0] == 401, f"{codes.count(401)}x401 then {codes[-1]}")
 

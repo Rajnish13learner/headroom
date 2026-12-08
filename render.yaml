@@ -3,7 +3,7 @@
 # direct connection on port 5432 - NOT the transaction pooler (6543) - and ?sslmode=require.
 services:
   - type: web
-    name: akasa-leave
+    name: headroom
     runtime: docker
     plan: free
     region: singapore   # closest Render region to Supabase Mumbai (ap-south-1), ~60ms vs ~220ms
@@ -24,6 +24,10 @@ services:
       - key: DB_MAX_OVERFLOW
         value: "4"
       - key: SEED_DEMO_DATA
+        value: "true"
+      - key: DEMO_MODE          # with SEED_DEMO_DATA, exposes the one-click demo accounts
+        value: "true"
+      - key: ALLOW_PUBLIC_SIGNUP  # anyone may create their own workspace on the demo
         value: "true"
       - key: LLM_PROVIDER
         value: groq

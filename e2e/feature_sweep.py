@@ -50,10 +50,15 @@ def step(page: Page, area: str, feature: str, fn, note: str = "") -> None:  # ty
     print(f"{status}  [{area}] {feature}  {note}")
 
 
-def login(page: Page, email: str) -> None:
+WORKSPACE = "northwind"
+PASSWORD = "Headroom@2026"
+
+
+def login(page: Page, email: str, workspace: str = WORKSPACE) -> None:
     page.goto(f"{BASE}/login")
+    page.fill("#workspace", workspace)
     page.fill("#email", email)
-    page.fill("#password", "Akasa@2026")
+    page.fill("#password", PASSWORD)
     page.get_by_role("button", name="Sign in", exact=True).click()
     page.wait_for_url(lambda u: "/login" not in u)
     page.wait_for_timeout(600)
@@ -113,14 +118,14 @@ def _run() -> int:
         step(page, "Auth", "Login page with one-click demo accounts", s_login_page)
 
         def s_bad_login():
-            page.fill("#email", "rohan@akasa.demo")
+            page.fill("#email", "rohan@northwind.demo")
             page.fill("#password", "wrong-password")
             page.get_by_role("button", name="Sign in", exact=True).click()
             expect(page.get_by_text("don't match")).to_be_visible()
             return "friendly error: 'That email and password don't match'"
         step(page, "Auth", "Wrong password shows a friendly error", s_bad_login)
 
-        step(page, "Auth", "Employee signs in (Rohan)", lambda: login(page, "rohan@akasa.demo"))
+        step(page, "Auth", "Employee signs in (Rohan)", lambda: login(page, "rohan@northwind.demo"))
 
         # -------------------------------------------------------- apply + validation
         def s_validation():
@@ -213,7 +218,7 @@ def _run() -> int:
         safe(lambda: sign_out(page))
 
         # ---------------------------------------------------------- manager (L1)
-        step(page, "Manager", "Manager signs in (Ananya)", lambda: login(page, "ananya@akasa.demo"))
+        step(page, "Manager", "Manager signs in (Ananya)", lambda: login(page, "ananya@northwind.demo"))
 
         def s_queue():
             expect(page.get_by_role("heading", name="Approvals")).to_be_visible()
@@ -285,7 +290,7 @@ def _run() -> int:
         safe(lambda: sign_out(page))
 
         # ----------------------------------------------------- employee responds
-        step(page, "Apply", "Employee signs in again", lambda: login(page, "rohan@akasa.demo"))
+        step(page, "Apply", "Employee signs in again", lambda: login(page, "rohan@northwind.demo"))
 
         def s_respond():
             page.get_by_text("Action needed").click()
@@ -309,7 +314,7 @@ def _run() -> int:
 
         # ------------------------------------------------- L1 approve -> L2 delegate
         def s_l1_approve():
-            login(page, "ananya@akasa.demo")
+            login(page, "ananya@northwind.demo")
             open_request(page, "Brother's wedding in Jaipur")
             page.get_by_role("button", name="Approve").click()
             expect(page.get_by_text("Awaiting HOD").first).to_be_visible()
@@ -319,7 +324,7 @@ def _run() -> int:
         step(page, "Workflow", "Manager approves -> moves to HOD", s_l1_approve)
 
         def s_l2_delegate():
-            login(page, "meera@akasa.demo")
+            login(page, "meera@northwind.demo")
             open_request(page, "Brother's wedding in Jaipur")
             page.get_by_role("button", name="Approve").click()
             expect(page.get_by_text("(delegate)")).to_be_visible()
@@ -342,7 +347,7 @@ def _run() -> int:
         safe(lambda: sign_out(page))
 
         # -------------------------------------------------------------------- HR
-        step(page, "HR", "HR signs in (Priya)", lambda: login(page, "priya@akasa.demo"))
+        step(page, "HR", "HR signs in (Priya)", lambda: login(page, "priya@northwind.demo"))
 
         def s_hr_overview():
             page.get_by_role("link", name="HR overview").click()
@@ -379,7 +384,7 @@ def _run() -> int:
 
         # ------------------------------------------------------------ edge case
         def s_kabir():
-            login(page, "kabir@akasa.demo")
+            login(page, "kabir@northwind.demo")
             open_request(page, "Family emergency")
             dialog = page.get_by_role("dialog")
             expect(dialog.get_by_text("Meera Joshi").first).to_be_visible()
@@ -394,7 +399,7 @@ def _run() -> int:
         mp = m.new_page()
 
         def s_mobile():
-            login(mp, "rohan@akasa.demo")
+            login(mp, "rohan@northwind.demo")
             expect(mp.get_by_role("heading", name="Apply for leave")).to_be_visible()
             return "390px layout, stacked form + history"
         step(mp, "Responsive", "Mobile layout", s_mobile)
