@@ -44,9 +44,7 @@ def org_settings_out(o: Organization) -> OrgSettingsOut:
     )
 
 
-def user_out(
-    u: User, *, is_approver: bool = False, org: Organization | None = None
-) -> UserOut:
+def user_out(u: User, *, is_approver: bool = False, org: Organization | None = None) -> UserOut:
     return UserOut(
         id=u.id,
         name=u.name,

@@ -84,9 +84,7 @@ class Organization(TimestampMixin, Base):
     timezone: Mapped[str] = mapped_column(String(64), default="UTC", server_default="UTC")
 
     # --- policy (organisation-wide defaults) ---
-    escalation_threshold_days: Mapped[int] = mapped_column(
-        Integer, default=3, server_default="3"
-    )
+    escalation_threshold_days: Mapped[int] = mapped_column(Integer, default=3, server_default="3")
     max_span_days: Mapped[int] = mapped_column(Integer, default=30, server_default="30")
     max_advance_days: Mapped[int] = mapped_column(Integer, default=365, server_default="365")
     max_upload_mb: Mapped[int] = mapped_column(Integer, default=5, server_default="5")

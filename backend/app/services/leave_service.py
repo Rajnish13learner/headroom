@@ -382,9 +382,7 @@ class LeaveService:
                 action, "INFO_REQUEST"
             )
             req.comments.append(
-                Comment(
-                    org_id=self.org_id, author_id=actor.user.id, kind=kind, body=comment
-                )
+                Comment(org_id=self.org_id, author_id=actor.user.id, kind=kind, body=comment)
             )
         audit.record(
             self.session,
@@ -429,9 +427,9 @@ class LeaveService:
                 s.decision = StepDecision.PENDING
         req.current_level = level
         req.info_requested_level = None
-        req.comments.append(Comment(
-            org_id=self.org_id, author_id=actor.user.id, kind="INFO_RESPONSE", body=comment
-        ))
+        req.comments.append(
+            Comment(org_id=self.org_id, author_id=actor.user.id, kind="INFO_RESPONSE", body=comment)
+        )
         for u in uploads:
             req.attachments.append(_attachment(u, actor.user.id, self.org_id))
         audit.record(

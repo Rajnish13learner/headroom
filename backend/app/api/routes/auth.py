@@ -129,9 +129,7 @@ _BAD_CREDENTIALS = "That workspace, email and password combination doesn't match
 
 
 @router.post("/accept-invitation", response_model=TokenOut)
-async def accept_invite(
-    body: AcceptInviteIn, session: SessionDep, request: Request
-) -> TokenOut:
+async def accept_invite(body: AcceptInviteIn, session: SessionDep, request: Request) -> TokenOut:
     """Set a password from an invitation link and sign in."""
     login_limiter.check(f"invite|{client_ip(request)}")
     user = await accept_invitation(session, token=body.token, password=body.password)
@@ -158,9 +156,7 @@ async def accept_invite(
 
 @router.get("/me", response_model=UserOut)
 async def me(user: CurrentUser, session: SessionDep) -> UserOut:
-    return user_out(
-        user, is_approver=await _is_approver(session, user), org=user.organization
-    )
+    return user_out(user, is_approver=await _is_approver(session, user), org=user.organization)
 
 
 @router.get("/workspace/{slug}", response_model=dict)
@@ -193,6 +189,4 @@ async def demo_accounts(claims: ClaimsDep) -> list[DemoAccount]:
         raise NotFound("Demo accounts are not available on this deployment.")
     from app.seed import DEMO_ACCOUNTS, DEMO_PASSWORD, DEMO_SLUG
 
-    return [
-        DemoAccount(**a, workspace=DEMO_SLUG, password=DEMO_PASSWORD) for a in DEMO_ACCOUNTS
-    ]
+    return [DemoAccount(**a, workspace=DEMO_SLUG, password=DEMO_PASSWORD) for a in DEMO_ACCOUNTS]

@@ -91,9 +91,7 @@ async def list_departments(
 async def create_department(
     body: DepartmentIn, user: HRUser, org: CurrentOrg, session: SessionDep
 ) -> DepartmentOut:
-    dept = await org_service.add_department(
-        session, org, user, name=body.name, hod_id=body.hod_id
-    )
+    dept = await org_service.add_department(session, org, user, name=body.name, hod_id=body.hod_id)
     await session.refresh(dept, ["hod"])
     return department_out(dept)
 
@@ -139,9 +137,7 @@ async def list_people(
 
 
 @router.get("/people/{user_id}", response_model=PersonOut)
-async def get_person(
-    user_id: int, _: HRUser, org: CurrentOrg, session: SessionDep
-) -> PersonOut:
+async def get_person(user_id: int, _: HRUser, org: CurrentOrg, session: SessionDep) -> PersonOut:
     return person_out(await org_service.get_person(session, org.id, user_id))
 
 

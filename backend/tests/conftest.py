@@ -196,9 +196,7 @@ async def _build_tenant(name: str, slug: str, email_domain: str, **policy: objec
             org_id=org.id,
             slug=slug,
             ids={k: v.id for k, v in users.items()},
-            tokens={
-                k: create_access_token(v.id, org.id, v.role.value) for k, v in users.items()
-            },
+            tokens={k: create_access_token(v.id, org.id, v.role.value) for k, v in users.items()},
         )
 
 

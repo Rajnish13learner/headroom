@@ -65,7 +65,9 @@ class SignupIn(ApiModel):
 
     organization_name: str = Field(min_length=2, max_length=160)
     workspace: str | None = Field(
-        default=None, min_length=3, max_length=63,
+        default=None,
+        min_length=3,
+        max_length=63,
         description="Preferred workspace address. Derived from the company name if omitted.",
     )
     name: str = Field(min_length=1, max_length=120)
@@ -225,7 +227,9 @@ class PersonIn(ApiModel):
     department_id: int | None = None
     joined_on: date | None = None
     password: str | None = Field(
-        default=None, min_length=10, max_length=128,
+        default=None,
+        min_length=10,
+        max_length=128,
         description="Set a password directly instead of sending an invitation.",
     )
 

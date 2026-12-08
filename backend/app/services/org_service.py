@@ -138,9 +138,7 @@ async def create_organization(
         )
     password_error = check_password_strength(password)
     if password_error:
-        raise ValidationFailed(
-            password_error, details={"fields": {"password": password_error}}
-        )
+        raise ValidationFailed(password_error, details={"fields": {"password": password_error}})
     tz = timezone or get_settings().default_timezone
     if not clock.is_valid_timezone(tz):
         raise ValidationFailed(
@@ -281,8 +279,9 @@ def _clean_email(email: str) -> str:
     return email.strip().lower()
 
 
-async def list_people(session: AsyncSession, org_id: int, *, include_inactive: bool = True
-                      ) -> list[User]:
+async def list_people(
+    session: AsyncSession, org_id: int, *, include_inactive: bool = True
+) -> list[User]:
     q = (
         select(User)
         .options(joinedload(User.department), joinedload(User.manager))
@@ -333,9 +332,7 @@ async def add_person(
     """
     email = _clean_email(email)
     if not name.strip():
-        raise ValidationFailed(
-            "Please enter a name.", details={"fields": {"name": "Required."}}
-        )
+        raise ValidationFailed("Please enter a name.", details={"fields": {"name": "Required."}})
     if password is not None and (err := check_password_strength(password)):
         raise ValidationFailed(err, details={"fields": {"password": err}})
     await _check_refs(session, org.id, manager_id=manager_id, department_id=department_id)
@@ -507,9 +504,7 @@ async def _check_refs(
             )
     if department_id is not None:
         ok = await session.scalar(
-            select(Department.id).where(
-                Department.id == department_id, Department.org_id == org_id
-            )
+            select(Department.id).where(Department.id == department_id, Department.org_id == org_id)
         )
         if not ok:
             raise ValidationFailed(

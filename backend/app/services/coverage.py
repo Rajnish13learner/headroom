@@ -37,9 +37,7 @@ class DayOff:
     tentative: bool  # pending, not yet approved
 
 
-async def team_members(
-    session: AsyncSession, *, org_id: int, manager_id: int | None
-) -> list[User]:
+async def team_members(session: AsyncSession, *, org_id: int, manager_id: int | None) -> list[User]:
     if manager_id is None:
         return []
     q = (
