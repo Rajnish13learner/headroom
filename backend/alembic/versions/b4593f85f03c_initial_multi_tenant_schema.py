@@ -320,14 +320,32 @@ def upgrade() -> None:
         END $$;
         """
     )
-    # The connecting role must be a member to SET ROLE to it. A superuser already may, and
-    # re-granting is harmless, so failure here is not fatal.
+    # The connecting role must be able to SET ROLE to it, or every authenticated request
+    # fails. Granting can legitimately fail - the role may already be a member, and from
+    # PostgreSQL 16 CREATEROLE only lets you grant roles you yourself created - so the
+    # grant is attempted and then *verified*. Swallowing the failure silently, which is
+    # the obvious thing to write, turns a clear migration error into every request
+    # returning 500 at runtime with "permission denied to set role".
     op.execute(
         f"""
         DO $$
         BEGIN
           EXECUTE format('GRANT {APP_ROLE} TO %I', CURRENT_USER);
-        EXCEPTION WHEN OTHERS THEN NULL;
+        EXCEPTION WHEN insufficient_privilege OR duplicate_object THEN
+          NULL;  -- verified immediately below
+        END $$;
+        """
+    )
+    op.execute(
+        f"""
+        DO $$
+        BEGIN
+          IF NOT pg_has_role(CURRENT_USER, '{APP_ROLE}', 'USAGE') THEN
+            RAISE EXCEPTION
+              'Role % cannot SET ROLE {APP_ROLE}, so every request would fail. '
+              'Grant it from a role that can: GRANT {APP_ROLE} TO %;',
+              CURRENT_USER, CURRENT_USER;
+          END IF;
         END $$;
         """
     )
