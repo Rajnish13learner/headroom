@@ -124,9 +124,7 @@ async def _new_org(session: AsyncSession, **kwargs: object) -> Organization:
 
 
 def _svc(session: AsyncSession, org: Organization) -> LeaveService:
-    return LeaveService(
-        session, org_id=org.id, policy=policy_for_org(org), timezone=org.timezone
-    )
+    return LeaveService(session, org_id=org.id, policy=policy_for_org(org), timezone=org.timezone)
 
 
 # --------------------------------------------------------------------------- tenant 1
@@ -254,9 +252,7 @@ async def _seed_northwind() -> int:
         away = await svc.submit(
             Actor(p["vikram"]), from_date=d(0), to_date=d(2), reason="Family function in Mysuru"
         )
-        await svc.decide(
-            Actor(p["arjun"]), away.id, Action.APPROVE, comment="Enjoy. Meera covers."
-        )
+        await svc.decide(Actor(p["arjun"]), away.id, Action.APPROVE, comment="Enjoy. Meera covers.")
 
         await svc.submit(
             Actor(p["sneha"]), from_date=d(7), to_date=d(8), reason="Sister's engagement in Chennai"
@@ -436,5 +432,5 @@ async def _precheck_documents(session: AsyncSession, org_id: int) -> None:
 
 
 async def seed_into(org_id: int) -> None:  # pragma: no cover - convenience for scripts
-    async for session in open_session(org_id):
+    async with open_session(org_id) as session:
         await _precheck_documents(session, org_id)

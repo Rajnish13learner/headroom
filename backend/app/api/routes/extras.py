@@ -140,9 +140,7 @@ async def _attachment_for_reviewer(
     svc: LeaveService, user: User, attachment_id: int
 ) -> tuple[Attachment, LeaveRequest]:
     att = await svc.session.scalar(
-        select(Attachment).where(
-            Attachment.id == attachment_id, Attachment.org_id == svc.org_id
-        )
+        select(Attachment).where(Attachment.id == attachment_id, Attachment.org_id == svc.org_id)
     )
     if att is None:
         raise NotFound("We couldn't find that document.")
@@ -164,7 +162,7 @@ async def run_document_checks(org_id: int, request_id: int) -> None:
     itself: a background task has no request to inherit context from.
     """
     try:
-        async for session in open_session(org_id):
+        async with open_session(org_id) as session:
             req = await session.scalar(
                 select(LeaveRequest)
                 .options(selectinload(LeaveRequest.employee))
@@ -188,9 +186,7 @@ async def run_document_checks(org_id: int, request_id: int) -> None:
                 )
             await session.commit()
     except Exception as e:  # never let a pre-check failure affect the request
-        log.warning(
-            "document_check_failed", org_id=org_id, request_id=request_id, error=repr(e)
-        )
+        log.warning("document_check_failed", org_id=org_id, request_id=request_id, error=repr(e))
 
 
 def _model():  # type: ignore[no-untyped-def]
@@ -208,9 +204,7 @@ async def check_document(
     ai_limiter.check(f"user:{user.id}")
     att, req = await _attachment_for_reviewer(svc, user, attachment_id)
     await session.refresh(att, ["content"])
-    att.ai_check = await analyse(
-        session, att, req, model=_model(), live=_live(), org_id=svc.org_id
-    )
+    att.ai_check = await analyse(session, att, req, model=_model(), live=_live(), org_id=svc.org_id)
     await session.commit()
     return att.ai_check
 

@@ -29,6 +29,7 @@ superuser, because it means the unbound window is wider than it needs to be.
 """
 
 from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from datetime import datetime
 
 from sqlalchemy import DateTime, MetaData, func
@@ -94,12 +95,23 @@ async def dispose_engine() -> None:
     _engine, _sessionmaker = None, None
 
 
+@asynccontextmanager
 async def open_session(org_id: int | None) -> AsyncIterator[AsyncSession]:
     """A session bound to ``org_id`` for background work, seeding and tests.
 
-    The organisation is scoped to this block. Without that, binding would outlive the
-    session on the same task and the *next* piece of work would silently inherit it - which
-    is harmless for reads but rejects writes aimed at any other tenant.
+    Use it as ``async with open_session(org_id) as session:``.
+
+    **It is a context manager, not a bare async generator, and that is load-bearing.** The
+    organisation is scoped to this block, so the binding cannot outlive the session and be
+    inherited by the next piece of work on the same task. A bare generator only guarantees
+    that if the caller drives it to exhaustion - and the natural way to write a caller is
+    to ``return`` the answer from inside the loop, which abandons the generator instead.
+    Its cleanup then runs whenever the event loop gets round to finalising it, in a
+    different context, where resetting the ContextVar raises and leaves the tenant bound.
+
+    That is not hypothetical: every tool in ``app.ai.tools`` returns from inside the loop,
+    so the agent's task used to be left bound to whichever organisation it last read. With
+    ``async with``, the exit runs immediately, on return, in the right context.
     """
     from app.core.tenancy import bind_session, use_org
 

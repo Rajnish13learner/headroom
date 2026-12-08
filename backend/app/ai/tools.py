@@ -86,7 +86,7 @@ async def get_leave_policy(config: RunnableConfig) -> str:
 @tool
 async def list_my_requests(config: RunnableConfig) -> str:
     """List the current user's leave requests (most recent first) with their status."""
-    async for s in open_session(_org_id(config)):
+    async with open_session(_org_id(config)) as s:
         svc = LeaveService(s, org_id=_org_id(config), timezone=_timezone(config))
         user = await _user(svc, config)
         reqs = await svc.list_mine(user)
@@ -131,10 +131,8 @@ async def draft_leave_request(
 
     policy = _policy(config)
     org_id = _org_id(config)
-    async for s in open_session(org_id):
-        svc = LeaveService(
-            s, org_id=org_id, policy=policy, timezone=_timezone(config)
-        )
+    async with open_session(org_id) as s:
+        svc = LeaveService(s, org_id=org_id, policy=policy, timezone=_timezone(config))
         user = await _user(svc, config)
         needs_docs = False
         try:

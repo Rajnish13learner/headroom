@@ -159,12 +159,10 @@ def build_assistant_graph(
         assert draft is not None
         c = config["configurable"]
         uid, org_id = int(c["user_id"]), int(c["org_id"])
-        async for session in open_session(org_id):
+        async with open_session(org_id) as session:
             user = await session.get(User, uid)
             assert user is not None
-            svc = LeaveService(
-                session, org_id=org_id, timezone=str(c.get("timezone") or "UTC")
-            )
+            svc = LeaveService(session, org_id=org_id, timezone=str(c.get("timezone") or "UTC"))
             try:
                 req = await svc.submit(
                     Actor(user, Channel.ASSISTANT),

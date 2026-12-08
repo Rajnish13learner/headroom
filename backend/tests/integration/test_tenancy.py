@@ -20,7 +20,7 @@ import pytest
 from sqlalchemy import func, select, text
 
 from app.core.db import get_engine, get_sessionmaker, open_session
-from app.core.tenancy import APP_ROLE, ORG_SETTING, use_org
+from app.core.tenancy import APP_ROLE, ORG_SETTING, _current_org
 from app.models import TENANT_TABLES, AuditLog, Department, LeaveRequest, Organization, User
 from tests.conftest import PASSWORD, Org
 
@@ -29,7 +29,7 @@ pytestmark = pytest.mark.integration
 
 # ===========================================================  1. database layer
 async def test_bound_session_sees_only_its_own_tenant(org: Org) -> None:
-    async for s in open_session(org.org_id):
+    async with open_session(org.org_id) as s:
         assert await s.scalar(text("SELECT current_user")) == APP_ROLE
         assert await s.scalar(text(f"SELECT current_setting('{ORG_SETTING}', true)")) == str(
             org.org_id
@@ -38,15 +38,13 @@ async def test_bound_session_sees_only_its_own_tenant(org: Org) -> None:
         assert await s.scalar(select(func.count()).select_from(User)) == 9
         assert (await s.scalars(select(Organization.slug))).all() == [org.slug]
         # Even an explicit, deliberately un-scoped filter for the other tenant finds nothing.
-        leaked = (
-            await s.scalars(select(User.name).where(User.org_id == org.other.org_id))
-        ).all()
+        leaked = (await s.scalars(select(User.name).where(User.org_id == org.other.org_id))).all()
         assert list(leaked) == []
 
 
 async def test_write_labelled_with_another_tenant_is_refused(org: Org) -> None:
     """``WITH CHECK`` is what stops a write, and it is easy to omit. This proves it is there."""
-    async for s in open_session(org.org_id):
+    async with open_session(org.org_id) as s:
         s.add(Department(org_id=org.other.org_id, name="smuggled"))
         with pytest.raises(Exception) as exc:
             await s.flush()
@@ -54,13 +52,13 @@ async def test_write_labelled_with_another_tenant_is_refused(org: Org) -> None:
         await s.rollback()
 
     # And nothing landed.
-    async for s in open_session(org.other.org_id):
+    async with open_session(org.other.org_id) as s:
         names = (await s.scalars(select(Department.name))).all()
         assert "smuggled" not in names
 
 
 async def test_update_cannot_move_a_row_between_tenants(org: Org) -> None:
-    async for s in open_session(org.org_id):
+    async with open_session(org.org_id) as s:
         dept = await s.scalar(select(Department).limit(1))
         assert dept is not None
         dept.org_id = org.other.org_id
@@ -71,11 +69,9 @@ async def test_update_cannot_move_a_row_between_tenants(org: Org) -> None:
 
 
 async def test_delete_cannot_reach_another_tenant(org: Org) -> None:
-    async for s in open_session(org.org_id):
+    async with open_session(org.org_id) as s:
         before = await _count_in(org.other.org_id, Department)
-        await s.execute(
-            text("DELETE FROM departments WHERE org_id = :o"), {"o": org.other.org_id}
-        )
+        await s.execute(text("DELETE FROM departments WHERE org_id = :o"), {"o": org.other.org_id})
         await s.commit()
     assert await _count_in(org.other.org_id, Department) == before
 
@@ -95,7 +91,7 @@ async def test_unbound_session_has_no_tenant_in_context(org: Org) -> None:
 async def test_binding_does_not_outlive_the_session(org: Org) -> None:
     """Transaction-local, so a pooled connection cannot carry one tenant into the next
     request. A session-level ``SET`` would fail this."""
-    async for s in open_session(org.org_id):
+    async with open_session(org.org_id) as s:
         assert await s.scalar(text(f"SELECT current_setting('{ORG_SETTING}', true)")) == str(
             org.org_id
         )
@@ -108,7 +104,7 @@ async def test_binding_survives_a_commit(org: Org) -> None:
     """Services commit and then read back the fresh state. That second read runs on a new
     transaction, which must be bound again - otherwise it returns nothing in production and
     the bug hides on any deployment that connects as a superuser."""
-    async for s in open_session(org.org_id):
+    async with open_session(org.org_id) as s:
         assert await s.scalar(select(func.count()).select_from(User)) == 9
         await s.commit()
         assert await s.scalar(text(f"SELECT current_setting('{ORG_SETTING}', true)")) == str(
@@ -117,9 +113,32 @@ async def test_binding_survives_a_commit(org: Org) -> None:
         assert await s.scalar(select(func.count()).select_from(User)) == 9
 
 
+async def test_binding_is_released_when_a_caller_returns_early(org: Org) -> None:
+    """The natural way to write a caller is to return the answer from inside the block.
+
+    That must leave no tenant bound. When ``open_session`` was a bare async generator this
+    failed: an early return abandoned the generator, its cleanup ran later during
+    finalisation in a different context, resetting the ContextVar raised there, and the
+    organisation stayed bound to the task. Every tool in ``app.ai.tools`` is written this
+    way, so the agent inherited whichever organisation it last read.
+    """
+
+    async def reads_and_returns() -> int:
+        async with open_session(org.org_id) as s:
+            return await s.scalar(select(func.count()).select_from(User)) or 0
+
+    assert _current_org.get() is None
+    assert await reads_and_returns() == 9
+    assert _current_org.get() is None, "the tenant is still bound after an early return"
+
+    # And the next piece of work on this task is genuinely unbound, not merely untracked.
+    async with get_sessionmaker()() as s:
+        assert not await s.scalar(text(f"SELECT current_setting('{ORG_SETTING}', true)"))
+
+
 async def test_app_role_cannot_escalate(org: Org) -> None:
     """DML only: no DDL, and no TRUNCATE (which would bypass row policies entirely)."""
-    async for s in open_session(org.org_id):
+    async with open_session(org.org_id) as s:
         from sqlalchemy.exc import DBAPIError
 
         for statement in (
@@ -137,10 +156,7 @@ async def test_app_role_has_no_bypass_privileges() -> None:
     async with get_engine().connect() as conn:
         row = (
             await conn.execute(
-                text(
-                    "SELECT rolbypassrls, rolsuper, rolcanlogin "
-                    "FROM pg_roles WHERE rolname = :r"
-                ),
+                text("SELECT rolbypassrls, rolsuper, rolcanlogin FROM pg_roles WHERE rolname = :r"),
                 {"r": APP_ROLE},
             )
         ).one()
@@ -163,9 +179,9 @@ async def test_hr_of_one_tenant_cannot_read_the_others_people(
 
     listed = await client.get("/org/people", headers=theirs)
     assert listed.status_code == 200
-    assert {p["email"] for p in listed.json()} == {
-        f"{k}@globex.demo" for k in org.other.ids
-    }, "the people list must contain only this tenant"
+    assert {p["email"] for p in listed.json()} == {f"{k}@globex.demo" for k in org.other.ids}, (
+        "the people list must contain only this tenant"
+    )
 
     # Probing our tenant's real user ids must look exactly like "does not exist".
     for user_id in org.ids.values():
@@ -256,9 +272,7 @@ async def test_audit_trails_do_not_mix(client: httpx.AsyncClient, org: Org) -> N
     assert {r["id"] for r in ours}.isdisjoint({r["id"] for r in yours})
 
 
-async def test_notifications_and_stats_do_not_mix(
-    client: httpx.AsyncClient, org: Org
-) -> None:
+async def test_notifications_and_stats_do_not_mix(client: httpx.AsyncClient, org: Org) -> None:
     mine = await _sign_in(client, org.slug, "emp@acme.demo")
     hr_theirs = await _sign_in(client, org.other.slug, "hr@globex.demo")
     await client.post(
@@ -417,23 +431,22 @@ async def test_overlap_constraint_is_tenant_scoped(org: Org) -> None:
     """Two employees in different tenants can hold the same dates; the exclusion
     constraint must not treat them as one person."""
     for tenant, domain in ((org, "acme.demo"), (org.other, "globex.demo")):
-        with use_org(None):
-            async for s in open_session(tenant.org_id):
-                emp = await s.scalar(select(User).where(User.email == f"emp@{domain}"))
-                assert emp is not None
-                s.add(
-                    LeaveRequest(
-                        org_id=tenant.org_id,
-                        employee_id=emp.id,
-                        from_date=_date(60),
-                        to_date=_date(62),
-                        total_days=3,
-                        reason="Same dates, different company",
-                        status="PENDING_MANAGER",
-                        current_level=1,
-                    )
+        async with open_session(tenant.org_id) as s:
+            emp = await s.scalar(select(User).where(User.email == f"emp@{domain}"))
+            assert emp is not None
+            s.add(
+                LeaveRequest(
+                    org_id=tenant.org_id,
+                    employee_id=emp.id,
+                    from_date=_date(60),
+                    to_date=_date(62),
+                    total_days=3,
+                    reason="Same dates, different company",
+                    status="PENDING_MANAGER",
+                    current_level=1,
                 )
-                await s.commit()
+            )
+            await s.commit()
 
     assert await _count_in(org.org_id, LeaveRequest) == 1
     assert await _count_in(org.other.org_id, LeaveRequest) == 1
@@ -447,10 +460,10 @@ async def test_audit_rows_always_carry_a_tenant(org: Org) -> None:
 
 # -------------------------------------------------------------------- helpers
 async def _count_in(org_id: int, model: type) -> int:
-    with use_org(None):
-        async for s in open_session(org_id):
-            return await s.scalar(select(func.count()).select_from(model)) or 0
-    return 0
+    # Safe to return from inside: open_session is a context manager, so the binding is
+    # released here and now rather than whenever the generator is finalised.
+    async with open_session(org_id) as s:
+        return await s.scalar(select(func.count()).select_from(model)) or 0
 
 
 def _date(offset: int):  # type: ignore[no-untyped-def]
