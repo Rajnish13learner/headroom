@@ -5,7 +5,7 @@ Every claim below comes from a test, a measurement, or a tool output. Where some
 
 > **Two vintages, kept apart.** §§1-5 were written against the **single-tenant** build's live
 > deployment (Render + Supabase Mumbai + Groq) on 2026-11-06, and those measurements are
-> inherited, not re-run: Headroom is not yet deployed. §6 covers tenant isolation, which is
+> inherited, not re-run. Headroom's own deployment is measured in §6.7, against the live instance. §6 covers tenant isolation, which is
 > new, and is measured locally against real Postgres. Where a §1-5 number is now out of date
 > it is marked.
 
@@ -198,3 +198,38 @@ command needed to fix it.
   transaction, so requests are isolated either way, but an unbound session on a superuser
   connection is unrestricted. Startup logs a warning when it detects this; it is a warning
   rather than a refusal because local development legitimately runs that way.
+
+### 6.7 Measured against the live deployment
+
+Render (Singapore, free instance) + Supabase Postgres (Mumbai, session pooler) + Groq, on
+2026-12-08. Free-tier hardware across a region boundary, so these are a floor rather than a
+benchmark; they are recorded because §§1-5 describe a different deployment and should not be
+read as describing this one.
+
+| | |
+|---|---|
+| Read load | 200 requests, 20 concurrent, **0 errors** |
+| Throughput | 12 req/s |
+| Latency | p50 1397ms · p95 2346ms · p99 2691ms · mean 1498ms |
+| Assistant draft (live Groq, one tool call) | 2944ms |
+| Review co-pilot brief | 3211ms |
+
+The latency is dominated by two things the application does not control: the instance sleeps
+when idle and the database is in another region. The useful number is **0 errors at 20
+concurrent on a pool capped at 5**, which is the pooling behaviour working rather than
+anything about speed.
+
+**Isolation re-verified against production, not only in CI.** The CI gate runs against a
+local Postgres; the deployed system runs as Supabase's `postgres` role, which is not the
+same shape. Fourteen checks were run against the live instance: two workspaces with
+different policy and timezones, disjoint people, statistics and audit trails, and **all
+eleven of one tenant's user ids probed as the other tenant's HR administrator, every one
+returning 404**. Every write attempted was one the server is required to reject, so the
+demo data is unchanged.
+
+That the requests succeed at all is itself the evidence that matters: every transaction runs
+`SET LOCAL ROLE headroom_app`, and `headroom_app` is `NOBYPASSRLS`. Had the migration's role
+grant not taken effect on Supabase, every authenticated request would have failed with
+`permission denied to set role` rather than quietly falling back to an unrestricted
+connection - which is exactly the failure §6.5 describes, and the reason it is now verified
+in the migration instead of being assumed.

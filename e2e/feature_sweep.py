@@ -118,11 +118,14 @@ def _run() -> int:
         step(page, "Auth", "Login page with one-click demo accounts", s_login_page)
 
         def s_bad_login():
+            page.fill("#workspace", WORKSPACE)
             page.fill("#email", "rohan@northwind.demo")
             page.fill("#password", "wrong-password")
             page.get_by_role("button", name="Sign in", exact=True).click()
-            expect(page.get_by_text("don't match")).to_be_visible()
-            return "friendly error: 'That email and password don't match'"
+            # One message for every wrong combination, so it cannot be used to discover
+            # which workspaces or accounts exist.
+            expect(page.get_by_text("doesn't match")).to_be_visible()
+            return "one friendly error for any wrong workspace/email/password"
         step(page, "Auth", "Wrong password shows a friendly error", s_bad_login)
 
         step(page, "Auth", "Employee signs in (Rohan)", lambda: login(page, "rohan@northwind.demo"))
@@ -168,8 +171,8 @@ def _run() -> int:
 
         def s_blackout():
             fill_dates(page, d(29), d(29), "Personal errand")
-            expect(page.get_by_text("C-check").first).to_be_visible()
-            return "blackout 'C-check · VT-AKB' warning (HOD review)"
+            expect(page.get_by_text("Year-end peak").first).to_be_visible()
+            return "blackout 'Year-end peak' warning (HOD review)"
         step(page, "Blackouts", "Blackout warning while applying", s_blackout)
 
         def s_history_filter():

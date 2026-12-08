@@ -34,9 +34,9 @@ LONG_REASON = (
     "Post-operative recovery after arthroscopic knee surgery (ACL reconstruction) at "
     "Apollo Hospitals, Bannerghatta Road. Discharge summary and physiotherapy schedule: "
     "https://drive.google.com/file/d/1aBcDeFgHiJkLmNoPqRsTuVwXyZ0123456789abcdefGHIJ/view?usp=sharing "
-    "- the orthopaedic surgeon has advised no weight-bearing work, no ladder or hangar-floor "
+    "- the orthopaedic surgeon has advised no weight-bearing work, no standing or warehouse-floor "
     "duty and no night shifts for the full period; I'll be reachable on phone for handover "
-    "questions about the open defects on VT-AKB and VT-AKC."
+    "questions about the open items on the Northfield and Westgate accounts."
 )[:500]
 LONG_FILE = "Apollo-Hospitals-Bengaluru-Discharge-Summary-and-Medical-Fitness-Certificate-ACL-Reconstruction-Final-Signed-v3.pdf"
 

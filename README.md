@@ -261,11 +261,11 @@ flowchart LR
 | Layer | What | Command |
 |---|---|---|
 | Unit (55) | Day counting, validation, state machine, routing edge cases | `cd backend && uv run pytest tests/unit` |
-| **Tenant isolation (22)** | Cross-tenant reads, writes, updates and deletes; binding lifetime across commits and pooled connections; privilege escalation; every id-bearing endpoint probed as the wrong tenant; schema invariants over every tenant table. **Mutation-tested** (see the table above) | `cd backend && uv run pytest tests/integration/test_tenancy.py` |
-| Integration (81 incl. the above) | Real Postgres via HTTP: full workflows, RBAC/privacy, **5 concurrent identical submits → exactly 1 succeeds**, optimistic locking, append-only audit, document access, AI interrupt/confirm/discard, prompt-injection inertness (chat *and* document text), blackouts, delegation window, notifications, coverage, reuse detection | `make test` |
+| **Tenant isolation (23)** | Cross-tenant reads, writes, updates and deletes; binding lifetime across commits and pooled connections; privilege escalation; every id-bearing endpoint probed as the wrong tenant; schema invariants over every tenant table. **Mutation-tested** (see the table above) | `cd backend && uv run pytest tests/integration/test_tenancy.py` |
+| Integration (82 incl. the above) | Real Postgres via HTTP: full workflows, RBAC/privacy, **5 concurrent identical submits → exactly 1 succeeds**, optimistic locking, append-only audit, document access, AI interrupt/confirm/discard, prompt-injection inertness (chat *and* document text), blackouts, delegation window, notifications, coverage, reuse detection | `make test` |
 | Agent evals (12) | NL → draft accuracy, trajectory, safety (offline or live model) | `make eval` |
 | E2E | Headless browser drives Employee → Manager → HOD → delegate → HR (coverage, doc verification, team calendar, blackouts) on desktop and mobile | `make e2e` |
-| Feature sweep | All 39 features in Chrome, logged step by step with screenshots ([FEATURE_SWEEP.md](docs/FEATURE_SWEEP.md)) | `python e2e/feature_sweep.py` |
+| Feature sweep | All 39 features in Chrome, logged step by step with screenshots ([FEATURE_SWEEP.md](docs/FEATURE_SWEEP.md)). Needs a fresh database - it approves, verifies and files things, so a second run meets the first run's leftovers | `docker compose down -v && docker compose up -d --wait && python e2e/feature_sweep.py` |
 | Production check | Non-destructive verification of the live deployment: auth, RBAC, security headers, upload sniffing, rate limits, live AI, load | `python e2e/prod_check.py <url>` |
 | Static | ruff, strict TypeScript | `make lint` |
 
@@ -290,9 +290,6 @@ nothing.
 | [`docs/EVALS.md`](docs/EVALS.md) | Agent eval method and results, including what failed and how it was fixed |
 | [`docs/SECURITY_AND_SCALE.md`](docs/SECURITY_AND_SCALE.md) | Security posture and scalability, measured on the live deployment, with known gaps stated plainly |
 | [`docs/FEATURE_SWEEP.md`](docs/FEATURE_SWEEP.md) | Step-by-step log of every feature exercised in Chrome |
-| [`docs/design-review/DESIGN_REVIEW.md`](docs/design-review/DESIGN_REVIEW.md) | Visual review at 375/768/1280 and the UI quality passes (D-024) |
-| [`docs/AI_USAGE.md`](docs/AI_USAGE.md) | How AI tools were used to *build* this, and where they were wrong |
-| [`docs/WORKLOG.md`](docs/WORKLOG.md) | Timestamped log of the time-boxed build |
 
 ## Project layout
 ```
