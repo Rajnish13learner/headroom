@@ -24,7 +24,9 @@ import uuid
 from pathlib import Path
 from typing import Any
 
-os.environ.setdefault("DATABASE_URL", "postgresql+psycopg://leave:leave@localhost:5432/leave_eval")
+os.environ.setdefault(
+    "DATABASE_URL", "postgresql+psycopg://headroom:headroom@localhost:5432/headroom_eval"
+)
 os.environ.setdefault("SEED_DEMO_DATA", "false")
 os.environ.setdefault("LOG_LEVEL", "WARNING")
 
@@ -41,16 +43,21 @@ HERE = Path(__file__).parent
 ALLOWED_TOOLS = {t.name for t in ASSISTANT_TOOLS}
 
 
-async def _prepare_db() -> int:
-    """Fresh schema + a minimal org; returns the eval user's id."""
+async def _prepare_db() -> tuple[int, int]:
+    """Fresh schema + a minimal workspace; returns ``(user_id, org_id)``.
+
+    The organisation row is written before the session is bound to it, for the same
+    reason sign-up does: the tenant context cannot exist until the tenant does.
+    """
     import psycopg
     from alembic.config import Config
 
     from alembic import command
     from app.core.db import get_sessionmaker
     from app.core.security import hash_password
+    from app.core.tenancy import bind_session, use_org
     from app.domain.enums import Role
-    from app.models import Department, User
+    from app.models import Department, Organization, User
 
     url = get_settings().database_url
     base, _, name = url.replace("postgresql+psycopg://", "postgresql://").rpartition("/")
@@ -65,39 +72,58 @@ async def _prepare_db() -> int:
     await asyncio.to_thread(command.upgrade, cfg, "head")
 
     pw = hash_password("x")
-    async with get_sessionmaker()() as s:
-        dept = Department(name="Engineering")
-        s.add(dept)
-        await s.flush()
-        hod = User(
-            name="Hod", email="hod@e.demo", role=Role.HOD, password_hash=pw, department_id=dept.id
-        )
-        hr = User(name="Hr", email="hr@e.demo", role=Role.HR_ADMIN, password_hash=pw)
-        s.add_all([hod, hr])
-        await s.flush()
-        mgr = User(
-            name="Mgr",
-            email="mgr@e.demo",
-            role=Role.MANAGER,
-            password_hash=pw,
-            department_id=dept.id,
-            manager_id=hod.id,
-        )
-        s.add(mgr)
-        await s.flush()
-        emp = User(
-            name="Eval User",
-            email="emp@e.demo",
-            role=Role.EMPLOYEE,
-            password_hash=pw,
-            department_id=dept.id,
-            manager_id=mgr.id,
-            title="Engineer",
-        )
-        s.add(emp)
-        dept.hod_id = hod.id
-        await s.commit()
-        return emp.id
+    with use_org(None):
+        async with get_sessionmaker()() as s:
+            org = Organization(name="Eval Co", slug="evalco", timezone="Asia/Kolkata")
+            s.add(org)
+            await s.flush()
+            await bind_session(s, org.id)
+
+            dept = Department(org_id=org.id, name="Engineering")
+            s.add(dept)
+            await s.flush()
+            hod = User(
+                org_id=org.id,
+                name="Hod",
+                email="hod@e.demo",
+                role=Role.HOD,
+                password_hash=pw,
+                department_id=dept.id,
+            )
+            hr = User(
+                org_id=org.id,
+                name="Hr",
+                email="hr@e.demo",
+                role=Role.HR_ADMIN,
+                password_hash=pw,
+            )
+            s.add_all([hod, hr])
+            await s.flush()
+            mgr = User(
+                org_id=org.id,
+                name="Mgr",
+                email="mgr@e.demo",
+                role=Role.MANAGER,
+                password_hash=pw,
+                department_id=dept.id,
+                manager_id=hod.id,
+            )
+            s.add(mgr)
+            await s.flush()
+            emp = User(
+                org_id=org.id,
+                name="Eval User",
+                email="emp@e.demo",
+                role=Role.EMPLOYEE,
+                password_hash=pw,
+                department_id=dept.id,
+                manager_id=mgr.id,
+                title="Engineer",
+            )
+            s.add(emp)
+            dept.hod_id = hod.id
+            await s.commit()
+            return emp.id, org.id
 
 
 def _check(sc: dict[str, Any], out: dict[str, Any]) -> list[str]:
@@ -140,7 +166,7 @@ def _check(sc: dict[str, Any], out: dict[str, Any]) -> list[str]:
 async def main() -> int:
     settings = get_settings()
     data = json.loads((HERE / "scenarios.json").read_text(encoding="utf-8"))
-    user_id = await _prepare_db()
+    user_id, org_id = await _prepare_db()
     model, info = get_chat_model(settings)
     graph = build_assistant_graph(model, InMemorySaver())
 
@@ -150,6 +176,11 @@ async def main() -> int:
             "configurable": {
                 "thread_id": uuid.uuid4().hex,
                 "user_id": user_id,
+                # Tools open their own tenant-scoped sessions, so the graph config must
+                # carry the organisation exactly as the API route supplies it.
+                "org_id": org_id,
+                "org_name": "Eval Co",
+                "timezone": "Asia/Kolkata",
                 "user_name": "Eval User",
                 "user_title": "Engineer",
                 "today": data["today"] + "T10:00:00+05:30",

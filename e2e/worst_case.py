@@ -15,7 +15,7 @@ import httpx
 import psycopg
 
 BASE = sys.argv[1] if len(sys.argv) > 1 else "http://localhost:8000"
-DB = sys.argv[2] if len(sys.argv) > 2 else "postgresql://leave:leave@localhost:5432/leave"
+DB = sys.argv[2] if len(sys.argv) > 2 else "postgresql://headroom:headroom@localhost:5432/headroom"
 API = f"{BASE}/api/v1"
 
 PEOPLE = [
