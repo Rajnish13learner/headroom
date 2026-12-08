@@ -25,6 +25,8 @@ services:
       LOG_JSON: "true"
       JWT_SECRET: ${JWT_SECRET:-local-compose-secret-change-me-0123456789}
       SEED_DEMO_DATA: "true"
+      DEMO_MODE: "true"          # one-click demo sign-in; never set this on a real deployment
+      ALLOW_PUBLIC_SIGNUP: "true"
       # AI: leave LLM_API_KEY empty to run the deterministic offline demo model.
       LLM_PROVIDER: ${LLM_PROVIDER:-fake}
       LLM_MODEL: ${LLM_MODEL:-openai/gpt-oss-120b}

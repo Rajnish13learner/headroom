@@ -13,10 +13,10 @@ jobs:
     services:
       postgres:
         image: postgres:17-alpine
-        env: { POSTGRES_USER: leave, POSTGRES_PASSWORD: leave, POSTGRES_DB: leave }
+        env: { POSTGRES_USER: headroom, POSTGRES_PASSWORD: headroom, POSTGRES_DB: headroom_test }
         ports: ["5432:5432"]
         options: >-
-          --health-cmd "pg_isready -U leave" --health-interval 5s --health-timeout 5s --health-retries 10
+          --health-cmd "pg_isready -U headroom" --health-interval 5s --health-timeout 5s --health-retries 10
     defaults: { run: { working-directory: backend } }
     steps:
       - uses: actions/checkout@v4
@@ -27,6 +27,9 @@ jobs:
         run: uv run ruff check . && uv run ruff format --check .
       - name: Tests (unit + integration on real Postgres)
         run: uv run pytest --cov=app --cov-report=term-missing -q
+      # Called out separately so a cross-tenant leak is never buried in a 136-line summary.
+      - name: Tenant isolation gate
+        run: uv run pytest tests/integration/test_tenancy.py -q
       - name: Agent evals (offline golden set)
         run: uv run python -m evals.run_evals
 

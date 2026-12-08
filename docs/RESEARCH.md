@@ -106,11 +106,87 @@ Agent features worth building, ranked by value against the time they take:
 
 ---
 
-## 5. Out of scope (researched, deliberately deferred)
+## 5. Out of scope for the original build (researched, deliberately deferred)
 - Leave balances, accrual and the carry-forward ledger: not required. Would be added as an append-only `leave_transactions` ledger.
 - Public-holiday calendar per region: would plug into the day-counting function.
 - Email/Slack notifications: would hook onto the same domain events that write audit rows.
 - SSO/OIDC: we use local JWT auth for the demo.
+
+Items 1-4 are now Headroom's Phase 2-4 roadmap; §7 below is the research behind them.
+
+---
+
+## 6. Multi-tenancy (research for the Headroom revamp)
+
+Done before writing the tenancy code. The question was not "shared schema or not" - it was
+*what shared-schema isolation actually gets wrong in practice*, because the failure mode is
+a disclosure, not a bug report.
+
+### 6.1 The three models
+
+| Model | Isolation | Cost |
+|---|---|---|
+| Database per tenant | Strongest; trivially restorable per customer | Migrations × tenants; no pool sharing; onboarding is an ops task |
+| Schema per tenant | Strong | Same migration fan-out; Postgres degrades with thousands of schemas (one `pg_class` row per table per tenant) |
+| Shared schema + RLS | A policy, not a wall | One migration, one pool - but correctness must be proven continuously |
+
+Chosen: shared schema + RLS ([D-100](./DECISIONS.md)), with proof as a CI gate.
+
+### 6.2 The five things implementations get wrong
+
+Each of these came up repeatedly in post-mortems and vendor guidance, and each is now a
+test:
+
+1. **`ENABLE` without `FORCE`.** `ENABLE ROW LEVEL SECURITY` does not apply to the table's
+   **owner**. Applications very often connect as the owner, so the policy exists and does
+   nothing. `FORCE` fixes that case - but **a superuser bypasses row security even with
+   `FORCE`**, which is why Headroom switches to an unprivileged role per transaction rather
+   than relying on deployment hygiene.
+2. **Session-level `SET` instead of transaction-local `set_config(..., true)`.** With a
+   connection pool, a session setting outlives the request and is handed to whoever gets
+   that connection next. This is the classic cross-tenant leak, and it is timing-dependent,
+   so it survives testing and appears in production.
+3. **`USING` without `WITH CHECK`.** Widely repeated as "a tenant can then insert rows
+   labelled with another tenant's id". Testing this directly showed Postgres falls back to
+   `USING` for new rows, so the simple case is safe - but the claim becomes true the moment
+   `USING` carries a condition that is not about ownership. Written out explicitly and
+   pinned by a test.
+4. **Unique constraints that omit the tenant key.** **Constraint checks do not apply row
+   security.** A globally unique `users.email` is an existence oracle across customers,
+   reachable through a duplicate-key error. This one is invisible to any test that only
+   checks reads.
+5. **Indexes that do not lead with the tenant key**, which is a performance problem rather
+   than a safety one: every query is tenant-scoped, so the tenant column belongs first.
+
+### 6.3 What to do about ids
+
+Sequential global ids mean tenant A can guess tenant B's object ids. The options are opaque
+ids (UUIDv7, or per-tenant encoding) or making guessing useless. Headroom does the latter:
+every id-bearing endpoint answers **404** rather than 403 for another tenant's object, since
+"exists but forbidden" is itself a disclosure. Opaque ids remain the stronger answer and are
+a migration, not a redesign, because ids are already surrogate keys.
+
+## 7. The next phases (researched, not yet built)
+
+### 7.1 Balances as an append-only ledger (Phase 2)
+Mutable balance columns lose history and cannot answer "why is this number what it is".
+Production systems use an append-only ledger: accruals, deductions and **reversals** as new
+rows, never updates. Requirements that came out of this: an **idempotency key** per accrual
+run (so a retried monthly job does not double-credit), periodic **snapshots** so a balance
+is not a full-table sum forever, and reversal rather than deletion so a cancelled leave
+leaves a trail. This fits the existing audit/transaction pattern directly.
+
+### 7.2 Versioned workflow templates (Phase 3)
+If an approval chain is configurable, it will be changed - and changing it must not rewrite
+history or strand in-flight requests. The pattern is a **versioned template**, with each
+request instance pinned to the version that was active when it was submitted. Headroom's
+approval steps are already rows rather than columns, so this is additive.
+
+### 7.3 Holiday calendars belong to a work location (Phase 2)
+The common mistake is one holiday calendar per company. A company with people in two
+countries has two sets of public holidays, and the calendar that applies follows the
+**employee's work location**, not the employer. Same for working weeks: Sunday-Thursday is
+the working week in parts of the world, so "weekend" is a per-person property.
 
 ---
 
@@ -130,5 +206,10 @@ Agent features worth building, ranked by value against the time they take:
 - [C# Corner – Employee leave request agent](https://www.c-sharpcorner.com/article/ai-agents-in-practice-employee-leave-request-agent)
 - [OWASP – AI Agent Security Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/AI%5FAgent%5FSecurity%5FCheat%5FSheet.html)
 - [Hardening AI features against prompt injection (DEV)](https://dev.to/kowshik_jallipalli_a7e0a5/hardening-ai-features-practical-defense-against-prompt-injection-and-risky-tools-3b)
+- [PostgreSQL – Row Security Policies (FORCE, USING, WITH CHECK)](https://www.postgresql.org/docs/current/ddl-rowsecurity.html)
+- [PostgreSQL – `set_config` and transaction-local settings](https://www.postgresql.org/docs/current/functions-admin.html)
+- [AWS – Multi-tenant data isolation with PostgreSQL RLS](https://aws.amazon.com/blogs/database/multi-tenant-data-isolation-with-postgresql-row-level-security/)
+- [Crunchy Data – Row-level security for tenants in Postgres](https://www.crunchydata.com/blog/row-level-security-for-tenants-in-postgres)
+- [Citus – Designing your SaaS database for scale](https://docs.citusdata.com/en/stable/use_cases/multi_tenant.html)
 - [FastAPI production template (GitHub)](https://github.com/aidynomirtay/fastapi_production_template)
 - [cookiecutter-fastapi-docker (GitHub)](https://github.com/vitalk/cookiecutter-fastapi-docker)

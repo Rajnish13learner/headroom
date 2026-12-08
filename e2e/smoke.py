@@ -56,7 +56,7 @@ with sync_playwright() as p:
         run_flow = True
 
         page.goto(f"{BASE}/login")
-        expect(page.get_by_text("Time off, cleared for departure.")).to_be_visible()
+        expect(page.get_by_text("covered before you say yes")).to_be_visible()
         page.screenshot(path=OUT / "01-login.png")
 
         # Employee applies for a 5-day leave -> document required
@@ -122,7 +122,12 @@ with sync_playwright() as p:
         expect(page.get_by_text("Looks consistent")).to_be_visible()
         expect(page.get_by_text("Team on duty").first).to_be_visible()
         page.screenshot(path=OUT / "08-delegate-doc-verification.png")
-        page.get_by_role("button", name="Verify", exact=True).click()
+        # Verifying a document is a real state change, so a second run against the same
+        # database finds it already done. Assert the outcome either way, rather than the
+        # click - that keeps the check honest and the script re-runnable locally.
+        verify = page.get_by_role("button", name="Verify", exact=True)
+        if verify.count():
+            verify.click()
         expect(page.get_by_text("Verified", exact=True).first).to_be_visible()
         close_sheet(page)
         page.get_by_role("link", name="Approvals").click()
@@ -140,15 +145,15 @@ with sync_playwright() as p:
         page.screenshot(path=OUT / "10-notifications.png")
         close_sheet(page)
 
-        # HR overview + audit
+        # Workspace console + audit
         sign_out(page)
         login(page, "Priya Nair")
-        page.get_by_role("link", name="HR overview").click()
+        page.get_by_role("link", name="Workspace").click()
         page.get_by_role("tab", name="Audit log").click()
         expect(page.get_by_text("leave.approve").first).to_be_visible()
         page.screenshot(path=OUT / "06-hr-audit.png")
         page.get_by_role("tab", name="Blackout periods").click()
-        expect(page.get_by_text("C-check · VT-AKB")).to_be_visible()
+        expect(page.get_by_text("Peak dispatch window")).to_be_visible()
         page.screenshot(path=OUT / "11-blackouts.png")
     except Exception:
         page.screenshot(path=OUT / "failure.png")

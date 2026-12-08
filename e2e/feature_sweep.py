@@ -350,10 +350,10 @@ def _run() -> int:
         step(page, "HR", "HR signs in (Priya)", lambda: login(page, "priya@northwind.demo"))
 
         def s_hr_overview():
-            page.get_by_role("link", name="HR overview").click()
+            page.get_by_role("link", name="Workspace").click()
             expect(page.get_by_text("Where every request stands")).to_be_visible()
             return "status distribution + all requests"
-        step(page, "HR", "Organisation overview", s_hr_overview)
+        step(page, "HR", "Workspace console", s_hr_overview)
 
         def s_audit():
             page.get_by_role("tab", name="Audit log").click()

@@ -1,12 +1,19 @@
 # Security & Scalability Assessment
 
-This assessment was written after testing the live deployment (Render + Supabase Mumbai + Groq) on 2026-11-06. Every claim below comes from a test, a measurement, or a tool output. Where something is *not* done, it says so.
+Every claim below comes from a test, a measurement, or a tool output. Where something is
+*not* done, it says so.
+
+> **Two vintages, kept apart.** §§1-5 were written against the **single-tenant** build's live
+> deployment (Render + Supabase Mumbai + Groq) on 2026-11-06, and those measurements are
+> inherited, not re-run: Headroom is not yet deployed. §6 covers tenant isolation, which is
+> new, and is measured locally against real Postgres. Where a §1-5 number is now out of date
+> it is marked.
 
 ## 1. How it was verified
 
 | Check | Tool | Result |
 |---|---|---|
-| Unit + integration tests (real Postgres) | `pytest` (CI on every push) | **113 passed** |
+| Unit + integration tests (real Postgres) | `pytest` (CI on every push) | **136 passed** (was 113 before the revamp) |
 | Full multi-role browser flow on the production image | `e2e/smoke.py` (Playwright) | passes on a fresh `docker compose up`, locally and in CI |
 | Production verification, without disturbing demo data | `e2e/prod_check.py` | see §4 |
 | Agent safety and accuracy, live model | `evals/run_evals.py` on Groq `gpt-oss-120b` | **12/12 twice, 0 safety violations** (first runs 10/12, see EVALS.md) |
@@ -86,3 +93,76 @@ This assessment was written after testing the live deployment (Render + Supabase
 5. **Read replicas and partitioning** aren't needed at this scale. A single Postgres primary handles orders of magnitude more than this workload. The indexes that matter already exist: the GiST index on `(employee_id, daterange)` from the exclusion constraint, plus the status, approver and notification-user indexes.
 
 **Bottom line:** the design is *correct under concurrency* by construction (DB constraints, optimistic locking, transactional audit). Its *performance* on the free tier is limited by geography and plan limits, not by the architecture, and every limit hit in testing now degrades gracefully (queue, then 503) instead of erroring.
+
+
+---
+
+## 6. Tenant isolation (the multi-tenant revamp)
+
+One deployment holds many companies' data. This section is about the only failure that
+cannot be apologised for.
+
+### 6.1 What enforces it
+
+| Layer | Mechanism | Fails open if… |
+|---|---|---|
+| Schema | `org_id` on all 11 tenant tables; `org_id` leads every unique constraint and the GiST overlap exclusion | a new table is added without it - caught by `test_every_tenant_table_is_protected` |
+| Policy | `ENABLE` **and** `FORCE ROW LEVEL SECURITY`, `USING` and `WITH CHECK`, keyed on `current_setting('app.org_id', true)` | the setting is unset - which matches nothing, so the default is "see nothing", not "see everything" |
+| Role | `SET LOCAL ROLE headroom_app` per transaction: `NOLOGIN NOINHERIT NOBYPASSRLS`, DML only, no DDL, no `TRUNCATE` | never - a superuser connection is the realistic deployment mistake, and this is what covers it |
+| Context | `set_config(..., true)`: transaction-local, re-applied by an `after_begin` listener | a code path builds its own connection outside the session factory |
+| Identity | `org_id` is a signed JWT claim, never read from a header, path or body | the signing key leaks, at which point everything is lost anyway |
+| Application | Services also filter on `org_id` | belt to the database's braces; proven redundant by mutation test 5 below |
+
+### 6.2 Verified, by deliberately breaking it
+
+A security test that has never failed has not been tested. Each row is a real mutation
+applied to the migration or the application, with the suite re-run:
+
+| Mutation | Expected | Observed |
+|---|---|---|
+| Drop the `tenant_isolation` policy on `users` | caught | 4 tests fail |
+| `ENABLE` without `FORCE` | caught | fails |
+| Omit `WITH CHECK` | caught | fails on the explicit-clause invariant |
+| Globally unique index on `users.email` | caught | fails |
+| Remove **application** `org_id` filters, keep RLS | still isolated | **22/22 pass** - the database alone holds |
+| Remove application filters **and** the binding | caught | 11 fail, incl. the API probes |
+
+Note the fifth row. It is the one that says the database layer is load-bearing rather than
+decorative, and it is the reason the application filters can be treated as defence in depth
+instead of as the mechanism.
+
+On `WITH CHECK`: Postgres falls back to the `USING` expression for new rows when it is
+omitted, so on a policy this simple it is not load-bearing *today*. It is written out
+anyway, and pinned by a test, because the moment `USING` gains a condition that is not about
+ownership - a soft-delete filter, say - the fallback starts permitting writes the read rule
+happens to hide.
+
+### 6.3 Information leaks that are not data reads
+
+Cross-tenant disclosure does not require reading a row.
+
+| Channel | Treatment |
+|---|---|
+| Duplicate-key errors on a global unique index | closed: `org_id` in every unique constraint, asserted by a schema test |
+| Sign-in failure messages | one message for unknown workspace, unknown e-mail and wrong password alike, so the form is not an account-existence oracle |
+| Object ids in URLs | ids are global, so every id-bearing endpoint is probed as the wrong tenant and must answer 404, not 403 - "exists but forbidden" is itself a disclosure |
+| Document reuse detection | scoped per tenant. Two customers uploading the same blank form says nothing about either, and reporting it would disclose one to the other |
+| LangGraph checkpoints | the one store RLS does not cover. Thread ids are prefixed `o{org}-u{user}-` and ownership is checked before a thread is read |
+| Invitation tokens | `o{org_id}.{secret}`, SHA-256 hashed at rest; the prefix binds the tenant before any lookup, so acceptance never reads across tenants |
+
+### 6.4 Known gaps
+
+- **Uploaded files share one table** (`attachments.content`, `bytea`) with RLS as the only
+  separation. Per-tenant encryption keys are not implemented; a policy bug would expose
+  file bytes as readily as rows.
+- **No per-tenant rate limiting.** Limits are per IP and per account, so one workspace can
+  consume a disproportionate share of a shared instance.
+- **No tenant-scoped backup or restore.** Recovery is whole-database; restoring one
+  customer to a point in time would mean a full restore and an export.
+- **`organizations` is readable row-by-row by its own tenant and is not `FORCE`d**, by
+  design - a workspace must be able to read its own row to be bound to it. It carries no
+  secrets; the slug is public by construction, since it is typed on the sign-in page.
+- **Deployment must not connect as a superuser.** The app drops to `headroom_app` on every
+  transaction, so requests are isolated either way, but an unbound session on a superuser
+  connection is unrestricted. Startup logs a warning when it detects this; it is a warning
+  rather than a refusal because local development legitimately runs that way.

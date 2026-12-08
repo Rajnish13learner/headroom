@@ -8,7 +8,7 @@ Format: **Context → Options → Decision → Why → Trade-off accepted**
 
 ## D-001 — Who actually uses this system? (Stakeholder analysis)
 
-**Context.** The brief names only *Employee* and *Manager* (plus *HOD* in the validation rule). A real organisation has more people involved in leave, and leaving them out produces a demo that breaks on its first real edge case. Akasa Air is an **airline**, which adds operational stakeholders that a typical office company doesn't have.
+**Context.** The brief names only *Employee* and *Manager* (plus *HOD* in the validation rule). A real organisation has more people involved in leave, and leaving them out produces a demo that breaks on its first real edge case. The original build was for an **airline**, which adds operational stakeholders that a typical office company doesn't have. Headroom keeps the richer cast and lets each workspace decide which of it they use - see D-101.
 
 | Actor | What they need | In a real org | **This build** |
 |---|---|---|---|
@@ -251,3 +251,148 @@ Run after the extras, in this order. Each produced concrete, committed changes. 
 | `redesign-skill` | Vite's default favicon replaced with the plane mark; meta description; scaffold assets removed |
 | `designer-skills:design-review` | Captured 375/768/1280. Found the global focus ring **reshaping round buttons**, plus 2 mobile composition issues → fixed. See `docs/design-review/DESIGN_REVIEW.md` |
 Not run, deliberately: the other `designer-skills` (brief, tokens, IA, tasks, flow, grill-me) are upfront planning workflows for new work. Their outputs already exist as D-011/D-015/D-023. `animate` was covered by the motion fixes above.
+
+
+---
+
+# Headroom: from one company's portal to a product
+
+Entries from here on cover the revamp from a single-tenant airline portal into something
+any company can sign up for. The original decisions (D-001..D-024) still hold except where
+one of these supersedes it; where that happens it is said so explicitly.
+
+## D-100 — Multi-tenancy model: shared schema with row-level security
+
+**Context.** One deployment, many companies. The data model was single-tenant throughout:
+no table carried any notion of whose row it was.
+
+**Options.**
+1. **Database per tenant.** Strongest isolation, and the obvious choice if customers demand
+   it contractually. But migrations multiply by the customer count, connection pools do not
+   share, and "add a column" becomes an operational project.
+2. **Schema per tenant.** Lighter than (1), same migration fan-out, and Postgres gets slow
+   with thousands of schemas (one `pg_class` row per table per tenant).
+3. **Shared schema, `org_id` on every row, enforced by RLS.** One migration, one pool. The
+   isolation is a policy rather than a wall, so it has to be *proven*, not assumed.
+
+**Decision.** (3), with the proof treated as part of the feature: `tests/integration/test_tenancy.py`
+is a CI gate, and it is mutation-tested - removing RLS, dropping FORCE, or adding a
+tenant-blind unique index each turn it red.
+
+**Why.** For a product at this stage the operational cost of (1) and (2) buys isolation that
+(3) also gives, provided the policies are right. Making "are they right?" an executable
+question is cheaper than making it an architectural one.
+
+**Trade-off accepted.** A policy bug is a cross-tenant leak, where in (1) it would be a bug
+with no blast radius. Mitigated by defence in depth: the application also filters on
+`org_id`, so a leak needs both layers to fail. A mutation test confirms the database layer
+alone still holds when the application layer is removed. If a customer ever requires
+physical separation, `org_id` is the seam to split on.
+
+## D-101 — Tenant context: transaction-local, set from the token, never from input
+
+**Context.** RLS only isolates if every connection carries the right tenant, and carries it
+in a way a pooled connection cannot leak into the next request.
+
+**Decision.** Four things, each load-bearing:
+
+* **`set_config('app.org_id', ..., true)`** - the `true` makes it transaction-local. A
+  session-level `SET` survives on a pooled connection and is handed to whoever gets it next.
+* **`SET LOCAL ROLE headroom_app`** - an unprivileged role (`NOLOGIN NOINHERIT NOBYPASSRLS`,
+  DML only). This is what actually makes the policies bind: `FORCE ROW LEVEL SECURITY`
+  covers a non-superuser table owner, but **a superuser bypasses row security regardless**.
+  Deployments connect as a superuser more often than anyone admits, so the app does not rely
+  on being configured correctly; it drops its own privileges on every transaction. Startup
+  logs a warning when the connection is a superuser.
+* **An `after_begin` listener**, so the binding is re-applied to *every* transaction. The
+  first version bound once per request and was wrong: `commit()` ends the transaction and
+  releases a transaction-local setting, so any read after a commit ran unbound. Services
+  here commit and then read back the fresh state, so this was a live cross-tenant read on
+  any deployment where the first point did not save us.
+* **A `ContextVar` filled from the verified JWT**, scoped with `use_org()`. Never from a
+  header, a path or a body - the tenant is a signed claim, so pointing a token at another
+  workspace requires the signing key.
+
+**Trade-off accepted.** Every path to the database must go through the session factory.
+Anything bypassing it - a raw `asyncpg` connection, a background job building its own
+engine - gets no binding. The isolation tests assert the unbound default is "sees nothing",
+so a new path that forgets is caught rather than silently trusted.
+
+## D-102 — Every unique constraint carries `org_id`
+
+**Context.** Two customers will have an `admin@` address, a "Sales" department, and a
+first employee.
+
+**Decision.** `org_id` leads every unique constraint, every composite index, and the
+GiST exclusion constraint that prevents overlapping leave.
+
+**Why.** Not only so both customers can use the name. **Postgres checks constraints without
+applying row security**, so a globally unique `users.email` answers "does this person work
+for another customer on this platform?" through a duplicate-key error - a working existence
+oracle that no amount of correct policy would close. The schema-invariant test enumerates
+unique indexes on tenant tables and fails on any that omits `org_id`.
+
+**Trade-off accepted.** Lookups must know the tenant first, which is why sign-in asks for
+the workspace before the e-mail. That is also better for the person signing in, who finds
+out they are in the wrong place before they type a password rather than after.
+
+## D-103 — Policy is per-organisation data, clamped by platform ceilings
+
+**Context.** The inherited build read its rules from environment variables: one escalation
+threshold, one maximum span, one coverage ratio, for everybody. A hospital ward and a
+logistics depot do not share a leave policy.
+
+**Options.** A rules DSL or per-tenant configuration files (powerful, and a new language to
+learn and support); hard-coded industry presets (fast to ship, wrong for the first customer
+who is nearly but not quite a hospital); plain columns on the organisation row.
+
+**Decision.** Columns on `organizations`, edited in the app, each clamped by a platform
+ceiling from the environment. An organisation may be **stricter than the platform, never
+more permissive** - so a tenant cannot raise its own upload limit to 100MB.
+
+**Why.** Six numbers cover what real policy variation actually is at this stage, and they
+are editable by HR without a deploy. The ceilings keep one tenant from degrading the
+platform for the others. Presets remain useful as *starting values* (Phase 3), which is a
+different thing from being the mechanism.
+
+**Trade-off accepted.** It does not express conditional policy ("directors may book twelve
+months ahead"). That is the versioned workflow engine in Phase 3, and policy-as-columns is
+the thing it will replace. Requests already in flight keep the rules they were submitted
+under, because the approval chain is recorded on the request when it is created.
+
+**Supersedes** the policy half of D-004 (validation rules), which described these as
+deployment-wide settings.
+
+## D-104 — Workspace-scoped identity and invitations
+
+**Context.** E-mail is unique per organisation, not globally. So "who is signing in?" has
+two parts, and an invitation link has to resolve a tenant before it can be checked at all.
+
+**Decision.** Sign-in takes a workspace slug, resolved on an unbound session, before the
+session is bound and the user looked up. Invitation tokens are `o{org_id}.{secret}` and only
+the SHA-256 hash is stored; the prefix tells the server which tenant to bind so acceptance
+never reads across tenants. Sign-in failure is one message for all three causes - unknown
+workspace, unknown e-mail, wrong password - so the form is not an account-existence oracle.
+
+**Trade-off accepted.** People must remember their workspace. The sign-in page resolves and
+shows the company name as the slug is typed, and the browser remembers the last one, so in
+practice it is typed once.
+
+## D-105 — Administration is a feature, not a seed script
+
+**Context.** Onboarding a company previously meant editing `seed.py` and redeploying. That
+is not a product.
+
+**Decision.** `/org/*` endpoints and a workspace console covering people, departments,
+reporting lines, roles, invitations and policy. Every mutation lands in the same append-only
+audit trail as a leave decision, so "who changed this person's manager, and when?" is as
+answerable as "who approved this leave?".
+
+**Why.** The guard rails are where the real work is, and they are the part a seed script
+never had to think about: last-HR-administrator demotion, reporting cycles, self-reporting,
+deleting a department that still has people in it, an invitation token replayed after it was
+used. Each has a test.
+
+**Trade-off accepted.** Invitation links are copied by the administrator and sent by hand -
+there is no mail delivery yet (Phase 4). The UI says so rather than showing a "sent!" toast
+for a message nobody sent.

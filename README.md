@@ -1,25 +1,54 @@
-# Akasa Leave: Employee Leave Management
+# Headroom
 
-[![CI](https://github.com/Achindra2003/akasa-leave-management/actions/workflows/ci.yml/badge.svg)](https://github.com/Achindra2003/akasa-leave-management/actions/workflows/ci.yml)
 ![Python](https://img.shields.io/badge/Python-3.11-3776AB) ![FastAPI](https://img.shields.io/badge/FastAPI-0.162-009688) ![React](https://img.shields.io/badge/React-19-61DAFB) ![Postgres](https://img.shields.io/badge/PostgreSQL-17-4169E1) ![LangGraph](https://img.shields.io/badge/LangGraph-1.2-1C3C3C)
 
-A leave portal where employees apply, managers and HODs approve, and every step is audited. It also includes an AI assistant that drafts leave from plain English and never submits anything without the employee's confirmation.
+Multi-tenant leave and absence management. Any company signs up, invites its people, sets
+its own policy, and gets an approval chain that is audited end to end. It also includes an
+AI assistant that drafts leave from plain English and never submits anything without the
+employee's confirmation.
 
-> **Why this matters at an airline:** crew and engineer leave is *operational capacity*, not just an HR record. A cabin crew member's leave changes the roster, and an engineer's leave can collide with a scheduled C-check. So approvers see who else on the team is off before they decide, and nothing is approved without a clear, auditable sign-off chain.
+**The thing most leave tools leave out is whether the team can spare the person.** A leave
+decision is a staffing decision - approvers here see who else is already off, how thin that
+leaves the team, and what the alternatives are, *before* they decide. That is as true of a
+hospital ward or a support rota as it is of an airline.
 
 <p align="center"><img src="docs/screenshots/05-approver-sheet-copilot.png" width="820" alt="Approver reviewing a request with the AI co-pilot"></p>
 
-## Live demo
+> **Provenance.** Headroom began as [akasa-leave-management](https://github.com/Achindra2003/akasa-leave-management),
+> a single-tenant leave portal built for one airline, and is used here with its author's
+> permission. The revamp into a multi-tenant product - tenancy, row-level security, the
+> workspace console and per-organisation policy - is documented from [D-100](docs/DECISIONS.md)
+> onwards. The original decisions (D-001..D-024) are kept intact, because they are still
+> why the thing is shaped the way it is.
 
-**https://akasa-leave.onrender.com** (Render + Supabase Postgres + Groq `gpt-oss-120b`)
+## Multi-tenancy, and why it is the first thing in this README
 
-Click any demo account on the sign-in page (password `Akasa@2026`). The free instance sleeps when idle, so **the first load can take 30-60 s**; after that it's fast.
+One deployment, many companies, one shared schema - which means isolation is a *policy*
+rather than a wall, and a policy has to be proven. So it is, three ways:
 
-| | |
+| Layer | What enforces it |
 |---|---|
-| Source | https://github.com/Achindra2003/akasa-leave-management |
-| API docs (Swagger) | https://akasa-leave.onrender.com/api/docs |
-| Verified features | [`docs/FEATURE_SWEEP.md`](docs/FEATURE_SWEEP.md): **39/39** features driven in Chrome, with screenshots |
+| Database | `org_id` on every tenant table, with `ENABLE` **and** `FORCE ROW LEVEL SECURITY` and both `USING` and `WITH CHECK` |
+| Connection | Each request runs `SET LOCAL ROLE headroom_app` - an unprivileged role that cannot bypass RLS. `FORCE` binds a non-superuser *owner*; **a superuser bypasses row security regardless**, so the app drops its own privileges rather than trusting how it was deployed |
+| Context | `set_config('app.org_id', ..., true)` - transaction-local, so a pooled connection cannot carry one tenant into the next request - re-applied on every transaction, and set from the verified JWT, never from client input |
+
+Plus the thing that is easy to miss: **`org_id` leads every unique constraint**, because
+Postgres checks constraints *without* applying row security. A globally unique `users.email`
+would answer "does this person work for another customer on this platform?" through a
+duplicate-key error, which no amount of correct policy would close.
+
+[`tests/integration/test_tenancy.py`](backend/tests/integration/test_tenancy.py) is a CI
+gate: 22 tests across the database, the API and the schema's own invariants. It is
+**mutation-tested**, which is the part that makes it worth anything:
+
+| Deliberate break | Result |
+|---|---|
+| Drop RLS on `users` | 4 tests fail |
+| `ENABLE` without `FORCE` | fails |
+| `WITH CHECK` omitted | fails |
+| Add a tenant-blind unique index on `users.email` | fails |
+| Remove the application-level `org_id` filters, leave RLS | **passes** - the database is a real backstop, not decoration |
+| Remove both layers | 11 tests fail, including the API probes |
 
 ---
 
@@ -30,11 +59,19 @@ Requires Docker Desktop (or Docker Engine with Compose v2).
 ```bash
 docker compose up --build
 ```
-Open **http://localhost:8000** and click any demo account. No setup, keys or seed scripts are needed: Postgres starts, migrations run, and a demo airline org is seeded automatically.
+Open **http://localhost:8000** and click any demo account. No setup, keys or seed scripts
+are needed: Postgres starts, migrations run, and **two** demo workspaces are seeded.
 
-```bash
-docker compose down -v      # stop and wipe the demo data (next `up` reseeds a fresh org)
-```
+Two, deliberately. `northwind` and `meridian` share a deployment and a database and cannot
+see a byte of each other's data - and they run *different policy*, so the same three-day
+request behaves differently in each:
+
+| Workspace | | Escalates at | Longest request | Min. team on duty | Timezone |
+|---|---|---|---|---|---|
+| **Northwind Logistics** | `northwind` | 3 days | 30 days | 50% | Asia/Kolkata |
+| **Meridian Health** | `meridian` | 2 days | 21 days | 75% | Europe/London |
+
+The one-click accounts on the sign-in page are Northwind's:
 
 | Account | Role | Try this |
 |---|---|---|
@@ -42,10 +79,18 @@ docker compose down -v      # stop and wipe the demo data (next `up` reseeds a f
 | **Ananya Sharma** | Manager (L1) | Approve Rohan's request → it moves to the HOD |
 | **Vikram Rao** | HOD (L2) | Give the second sign-off for leave longer than 3 days |
 | **Meera Joshi** | HOD + delegate | Vikram is on leave today, so his queue appears here. Open Rohan's request to see the document checks and coverage |
-| **Priya Nair** | HR admin | Org overview, all requests, audit log, **blackout periods** |
+| **Priya Nair** | HR admin | **People, departments, settings**, all requests, audit log, blackout periods |
 | **Kabir Singh** | Employee (edge case) | His manager *is* his HOD, so level 2 routes to HR. His certificate is a **reused file**, and verification flags it |
 
-All demo passwords are `Akasa@2026`. API docs (Swagger) are at **http://localhost:8000/api/docs**.
+To see the other side, sign in with workspace `meridian`, e-mail `harriet@meridian.demo` -
+Meridian's HR admin. Same deployment, different company, different rules. Or click
+**Create a workspace** and build your own from nothing: departments, people, policy.
+
+All demo passwords are `Headroom@2026`. API docs (Swagger) are at **http://localhost:8000/api/docs**.
+
+```bash
+docker compose down -v      # stop and wipe the demo data (next `up` reseeds both workspaces)
+```
 
 **AI is optional.** Without a key, the assistant runs on a deterministic offline model, so the whole flow is demoable. To use a real LLM, copy `.env.example` to `.env`, set `LLM_API_KEY` (Groq by default; any OpenAI-compatible provider works), and run `docker compose up` again.
 
@@ -75,6 +120,7 @@ cd frontend && npm ci && npm run dev         # :5173 (proxies /api to :8000)
 | ➕ Audit logs | Append-only `audit_logs` table (**a DB trigger blocks UPDATE/DELETE**), per-request timeline, HR audit view |
 | ➕ Friendly errors | RFC 9457 `problem+json` with per-field messages written for people, shown verbatim in the UI |
 | ➕ Colour coding | Each status has a colour **plus an icon and a label** (never colour alone) |
+| ➕ Self-serve workspaces | Sign-up, invitations, people, departments, reporting lines, roles and policy, all in-app ([`org.py`](backend/app/api/routes/org.py), [D-105](docs/DECISIONS.md)) |
 | ➕ Responsive | Mobile-first layouts, 16px inputs (no iOS zoom), safe-area aware ([mobile screenshot](docs/screenshots/07-mobile.png)) |
 
 **Beyond the brief**
@@ -85,13 +131,14 @@ cd frontend && npm ci && npm run dev         # :5173 (proxies /api to :8000)
 
 ---
 
-## Operational extras (what a real airline HR desk needs)
+## Operational extras (what a real HR desk needs)
 
 | Feature | What it does | Why it matters |
 |---|---|---|
 | **Document verification** ([D-018](docs/DECISIONS.md)) | Every upload is fingerprinted (SHA-256) and pre-checked: **the same file reused on another request**, PDF made in an image editor, and an AI/heuristic read of name, dates and document type **cross-checked against the request**. An approver then clicks **Verify** or **Flag** | "Documents required" becomes an actual control. The AI advises; a human decides, and every decision is audited |
-| **Team coverage** ([D-021](docs/DECISIONS.md)) | Live "team on duty" strip **while applying**, with one-tap fully-covered alternative dates; "if approved" view for approvers; a manager **team calendar** | Conflicts surface before anyone submits, not in a rejection days later. Staffing is the airline's product |
-| **Blackout periods** ([D-019](docs/DECISIONS.md)) | HR defines windows (C-check, peak travel); any overlapping leave also goes to the HOD | Escalates instead of blocking outright, because emergencies still happen |
+| **Team coverage** ([D-021](docs/DECISIONS.md)) | Live "team on duty" strip **while applying**, with one-tap fully-covered alternative dates; "if approved" view for approvers; a manager **team calendar**. The minimum is **per workspace** | Conflicts surface before anyone submits, not in a rejection days later. A ward at 75% and a depot at 50% are both right |
+| **Blackout periods** ([D-019](docs/DECISIONS.md)) | HR defines windows (stocktake, peak season, a maintenance check); any overlapping leave also goes to the HOD | Escalates instead of blocking outright, because emergencies still happen |
+| **Per-workspace policy** ([D-103](docs/DECISIONS.md)) | Escalation threshold, longest request, booking horizon, upload limits and minimum coverage, edited in-app and clamped by platform ceilings | A tenant can be stricter than the platform, never more permissive |
 | **Delegation** ([D-020](docs/DECISIONS.md)) | Approvers name a delegate who acts **only while they're on approved leave**; the step records who really decided | A manager's holiday doesn't stall the whole team's requests |
 | **Notifications** ([D-022](docs/DECISIONS.md)) | Bell with per-event messages, written in the same transaction as the change | Closes the loop; the same table is the outbox for future email/Slack |
 
@@ -110,13 +157,13 @@ flowchart LR
     SPA["React SPA<br/>TanStack Query · RHF+Zod<br/>types generated from OpenAPI"]
   end
   subgraph Container["Docker image (one port)"]
-    API["FastAPI /api/v1<br/>JWT · RBAC · problem+json"]
+    API["FastAPI /api/v1<br/>JWT · RBAC · problem+json<br/>binds org_id per request"]
     SVC["LeaveService<br/>(the ONLY place state changes)"]
     DOM["Domain (pure)<br/>policy · state machine · routing"]
     AI["AI layer (LangGraph)<br/>assistant agent · co-pilot workflow"]
   end
   LLM[("LLM provider<br/>Groq / OpenAI-compatible / offline")]
-  PG[("PostgreSQL (Supabase in prod)<br/>exclusion constraint · audit trigger<br/>LangGraph checkpoints")]
+  PG[("PostgreSQL (Supabase in prod)<br/>row-level security per tenant<br/>exclusion constraint · audit trigger<br/>LangGraph checkpoints")]
 
   SPA -- "same origin" --> API --> SVC --> DOM
   API --> AI -- "tools run as the user" --> SVC
@@ -154,6 +201,10 @@ The whole lifecycle is **one transition table** ([`workflow.py`](backend/app/dom
 
 ```mermaid
 erDiagram
+  organizations ||--o{ departments : "owns (org_id, RLS)"
+  organizations ||--o{ users : "owns (org_id, RLS)"
+  organizations ||--o{ leave_requests : "owns (org_id, RLS)"
+  organizations ||--o{ invitations : issues
   departments ||--o{ users : has
   users ||--o| departments : "is HOD of"
   users ||--o{ users : manages
@@ -164,7 +215,9 @@ erDiagram
   users ||--o{ audit_logs : "acted (append-only)"
   users ||--o{ agent_runs : "AI traces"
 ```
-Approval steps are **rows, not columns**, so adding a third level (e.g. Ops control for crew) needs no schema change.
+Approval steps are **rows, not columns**, so adding a third level (e.g. an operations
+sign-off) needs no schema change. Every table below `organizations` carries `org_id` and an
+RLS policy; `organizations` itself is the one row a tenant may read about itself.
 
 ### The AI assistant (LangGraph)
 
@@ -192,7 +245,8 @@ flowchart LR
 | Layer | What | Command |
 |---|---|---|
 | Unit (55) | Day counting, validation, state machine, routing edge cases | `cd backend && uv run pytest tests/unit` |
-| Integration (58) | Real Postgres via HTTP: full workflows, RBAC/privacy, **5 concurrent identical submits → exactly 1 succeeds**, optimistic locking, append-only audit, document access, AI interrupt/confirm/discard, prompt-injection inertness (chat *and* document text), blackouts, delegation window, notifications, coverage, reuse detection | `make test` |
+| **Tenant isolation (22)** | Cross-tenant reads, writes, updates and deletes; binding lifetime across commits and pooled connections; privilege escalation; every id-bearing endpoint probed as the wrong tenant; schema invariants over every tenant table. **Mutation-tested** (see the table above) | `cd backend && uv run pytest tests/integration/test_tenancy.py` |
+| Integration (81 incl. the above) | Real Postgres via HTTP: full workflows, RBAC/privacy, **5 concurrent identical submits → exactly 1 succeeds**, optimistic locking, append-only audit, document access, AI interrupt/confirm/discard, prompt-injection inertness (chat *and* document text), blackouts, delegation window, notifications, coverage, reuse detection | `make test` |
 | Agent evals (12) | NL → draft accuracy, trajectory, safety (offline or live model) | `make eval` |
 | E2E | Headless browser drives Employee → Manager → HOD → delegate → HR (coverage, doc verification, team calendar, blackouts) on desktop and mobile | `make e2e` |
 | Feature sweep | All 39 features in Chrome, logged step by step with screenshots ([FEATURE_SWEEP.md](docs/FEATURE_SWEEP.md)) | `python e2e/feature_sweep.py` |
@@ -201,7 +255,13 @@ flowchart LR
 
 CI runs all of these on every push, including `docker compose up` and the E2E against the built image.
 
-Tests run against **real Postgres, not SQLite**. The overlap guarantee, row versioning and the audit trigger are database features, and mocking them would test nothing.
+Every test runs against **two** seeded organisations, and `org.other` is always there to
+probe with - so a new endpoint that forgets its tenant is caught by the suite that already
+exists, not by a test somebody remembers to write.
+
+Tests run against **real Postgres, not SQLite**. Row-level security, the overlap guarantee,
+row versioning and the audit trigger are all database features, and mocking them would test
+nothing.
 
 ---
 
@@ -222,11 +282,11 @@ Tests run against **real Postgres, not SQLite**. The overlap guarantee, row vers
 ```
 backend/
   app/domain/      pure business rules: policy.py, workflow.py, enums, errors
-  app/services/    LeaveService (transactions, RBAC re-checks, audit)
+  app/services/    LeaveService (transactions, RBAC re-checks, audit), org_service (admin)
   app/api/         thin FastAPI routers, deps, presenters
   app/ai/          llm.py (provider factory), assistant.py, copilot.py, tools.py, fake_model.py
-  app/core/        config, db, security, logging, RFC 9457 errors, org clock
-  alembic/         migrations (btree_gist, exclusion constraint, audit trigger)
+  app/core/        config, db, tenancy.py (org binding), security, logging, errors, clock
+  alembic/         migrations (RLS policies, app role, btree_gist, audit trigger)
   tests/           unit/ + integration/ (real Postgres)
   evals/           golden-set agent evals
 frontend/src/      pages/, components/ (ticket rows, approval legs, sheet, assistant), api/
@@ -235,9 +295,28 @@ Dockerfile · docker-compose.yml · render.yaml · .github/workflows/ci.yml
 ```
 
 ## Known limitations (stated plainly)
-- **No leave balances or accrual.** These weren't in the brief. The design is in RESEARCH §5 (append-only ledger) and fits on top of the existing audit/transaction pattern.
-- **Weekends and holidays count toward the "> 3 days" rule** (calendar days, [D-002](docs/DECISIONS.md)). The working-day count is shown for information. It's a one-line policy change.
-- **In-app notifications only** (no email/Slack or SLA escalation yet). The `notifications` table is designed to be the outbox.
-- **Coverage is per team, not per licence or skill** (e.g. B1-certified engineers). Scanned image documents get signal checks only (no OCR).
+
+Headroom is being built in phases. Phase 1 - tenancy, isolation and workspace
+administration - is done; what follows is what is not.
+
+- **No leave balances, accrual or carry-forward.** Everyone can apply for anything within
+  the span and horizon limits. The design is in RESEARCH §5 (append-only ledger with
+  reversals, idempotency keys and periodic snapshots) and fits on top of the existing
+  audit/transaction pattern. *Phase 2.*
+- **One leave type.** No sick/annual/parental distinction, and so no per-type rules. *Phase 2.*
+- **No holiday calendars or per-person working weeks.** Weekends and holidays count toward
+  the escalation threshold (calendar days, [D-002](docs/DECISIONS.md)); the working-day
+  count is shown for information. Calendars belong to an employee's **work location**, not
+  to the company, which is the part most implementations get wrong. *Phase 2.*
+- **The approval chain is two levels and is code, not configuration.** Routing is a pure
+  function ([`workflow.py`](backend/app/domain/workflow.py)) and steps are already rows, so
+  the schema is ready; the versioned, per-workspace N-level engine is *Phase 3*.
+- **Invitation links are copied and sent by hand.** There is no mail delivery, and the UI
+  says so rather than claiming to have sent something. The `notifications` table is designed
+  to be the outbox. No SSO. *Phase 4.*
+- **Not yet deployed.** The inherited build had a live Render instance; this one runs
+  locally (`docker compose up`) until the new deployment is stood up.
+- **Coverage is per team, not per skill or licence** (e.g. who is certified for a task).
+  Scanned image documents get signal checks only (no OCR).
 - **Documents live in Postgres** (`bytea`, fine at demo scale, [D-007](docs/DECISIONS.md)). Moving to S3 means pulling the `Attachment.content` reads and writes (two call sites in `LeaveService`) behind a storage interface. That interface was planned but not built in the time box.
 - The offline demo model understands a small date grammar. A real LLM handles free-form text (see EVALS).
