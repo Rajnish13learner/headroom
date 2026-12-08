@@ -1,0 +1,138 @@
+@import "@fontsource-variable/manrope";
+@import "@fontsource/jetbrains-mono/400.css";
+@import "@fontsource/jetbrains-mono/600.css";
+@import "tailwindcss";
+
+/*
+  Direction: an airline ops desk at dawn. Night-sky ink for structure, cloud surfaces,
+  one sunrise accent reserved for primary actions. Status colours are runway/ATC lights and
+  ALWAYS come with a label + icon (never colour alone).
+  Depth: subtle layered shadows on light surfaces (approachable), borders only for inputs.
+  Type: Manrope (UI) on a 1.25 scale from 14px; JetBrains Mono for dates/IDs (departure board).
+  Spacing: 4px base. Density: workbench-tight lists (12px), airy forms (20-24px).
+*/
+@theme {
+  --font-sans: "Manrope Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, monospace;
+
+  /* ink = night sky, used for text + structure */
+  --color-ink: #14123a;
+  --color-ink-2: #4a4870;
+  --color-ink-3: #67658a;   /* 5.0:1 on sky - AA for small text */
+  --color-ink-4: #b3b1c9;   /* decorative only (icons, rules) - never text */
+
+  /* surfaces: cloud layers */
+  --color-sky: #f5f4fa;      /* canvas */
+  --color-cloud: #ffffff;    /* cards */
+  --color-haze: #eeedf6;     /* insets, inputs, hover */
+  --color-rule: rgb(20 18 58 / 0.09);
+  --color-rule-strong: rgb(20 18 58 / 0.16);
+
+  /* the one accent: sunrise */
+  --color-sunrise: #f36b21;
+  --color-sunrise-deep: #b5410b; /* 5.6:1 with white - buttons, small text */
+  --color-sunrise-wash: #fff1e8;
+
+  /* status lights */
+  --color-amber: #b45309;   --color-amber-wash: #fef3c7;   /* awaiting manager */
+  --color-violet: #6d28d9;  --color-violet-wash: #ede9fe;  /* awaiting HOD */
+  --color-sky-blue: #0369a1; --color-sky-wash: #e0f2fe;    /* info requested */
+  --color-cleared: #15803d; --color-cleared-wash: #dcfce7; /* approved */
+  --color-hold: #b91c1c;    --color-hold-wash: #fee2e2;    /* rejected */
+  --color-parked: #55657a;  --color-parked-wash: #f1f5f9;  /* cancelled */
+
+  --radius-control: 8px;
+  --radius-card: 14px;
+  --radius-sheet: 20px;
+
+  --shadow-lift: 0 0 0 1px rgb(20 18 58 / 0.06), 0 1px 2px -1px rgb(20 18 58 / 0.06),
+    0 2px 6px rgb(20 18 58 / 0.04);
+  --shadow-float: 0 0 0 1px rgb(20 18 58 / 0.06), 0 8px 24px -6px rgb(20 18 58 / 0.18);
+
+  --ease-out-quint: cubic-bezier(0.23, 1, 0.32, 1);
+}
+
+html {
+  -webkit-font-smoothing: antialiased;
+  accent-color: var(--color-sunrise-deep);   /* native date pickers, selects, checkboxes */
+  caret-color: var(--color-sunrise-deep);
+  scrollbar-color: var(--color-ink-4) transparent;
+  scrollbar-width: thin;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+  -webkit-text-size-adjust: 100%;  /* no font inflation in landscape */
+}
+body {
+  @apply bg-sky text-ink font-sans text-[14px] leading-normal;
+}
+h1, h2, h3 { text-wrap: balance; letter-spacing: -0.015em; }
+p { text-wrap: pretty; }
+.tnum { font-variant-numeric: tabular-nums; }
+
+/* inputs are inset: slightly darker than the card */
+.field {
+  @apply w-full rounded-[var(--radius-control)] border border-rule-strong bg-haze/60 px-3 py-2.5
+    text-ink placeholder:text-ink-3/80 outline-none transition-[border-color,box-shadow]
+    duration-150 focus:border-sunrise focus:bg-cloud focus:ring-3 focus:ring-sunrise/15;
+  font-size: 16px; /* >=16px prevents iOS zoom-on-focus */
+}
+@media (min-width: 640px) { .field { font-size: 14px; } }
+.field[aria-invalid="true"] { @apply border-hold ring-3 ring-hold/10; }
+
+.press { transition: transform 120ms var(--ease-out-quint); }
+.press:active:not(:disabled) { transform: scale(0.97); }
+
+@keyframes rise { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+.rise { animation: rise 260ms var(--ease-out-quint) both; }
+@keyframes sheet-in { from { transform: translateX(24px); opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes fade-in { from { opacity: 0; } to { opacity: 1; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .rise, .press { animation: none !important; transition: none !important; }
+}
+
+/* Popovers: scale from their trigger (origin-aware), fast ease-out in, faster out. */
+.popover {
+  transform-origin: var(--radix-popover-content-transform-origin);
+  animation: pop-in 180ms var(--ease-out-quint);
+}
+.popover[data-state="closed"] { animation: pop-out 120ms ease-out forwards; }
+@keyframes pop-in { from { opacity: 0; transform: scale(0.96); } to { opacity: 1; transform: none; } }
+@keyframes pop-out { to { opacity: 0; transform: scale(0.98); } }
+
+/* Coverage cells cascade in once (decorative, short stagger, never blocks input). */
+.cell-in { animation: rise 220ms var(--ease-out-quint) both; animation-delay: calc(var(--i, 0) * 12ms); }
+
+@media (hover: hover) and (pointer: fine) {
+  .lift:hover { box-shadow: var(--shadow-float); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .popover, .popover[data-state="closed"], .cell-in { animation: fade-in 120ms ease both; }
+}
+
+::selection { background: var(--color-sunrise-wash); color: var(--color-ink); }
+:focus-visible { outline: 2px solid var(--color-sunrise-deep); outline-offset: 2px; } /* outline follows each element's own radius */
+.field:focus-visible { outline: none; } /* fields draw their own ring */
+a { text-underline-offset: 3px; }
+
+/* Controls are not content: no long-press text selection or callout on them. */
+button, [role="button"], [role="tab"], label[for] {
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+/* Horizontal scrollers (coverage strip, team calendar, tabs): keep the swipe inside the
+   strip instead of triggering browser back/forward navigation. */
+.scroll-x { overflow-x: auto; overscroll-behavior-x: contain; -webkit-overflow-scrolling: touch; }
+
+/* State lands: a status/verification/leg change settles in instead of snapping (re-keyed
+   elements only, so it plays when the value changes, never on every render). */
+@keyframes settle { from { opacity: 0; transform: scale(0.96); filter: blur(2px); } to { opacity: 1; transform: none; filter: none; } }
+.settle { animation: settle 200ms var(--ease-out-quint) both; }
+@keyframes bump { from { transform: scale(0.8); } to { transform: none; } }
+.bump { animation: bump 180ms var(--ease-out-quint) both; }
+@media (prefers-reduced-motion: reduce) {
+  .settle, .bump { animation: fade-in 150ms ease both; }
+}
+/* Programmatically focused containers (dialogs, <main> after skip link) don't need a ring. */
+[tabindex="-1"]:focus-visible { outline: none; }

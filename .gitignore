@@ -1,0 +1,44 @@
+# Personal prep notes & assessment brief (not part of the submission)
+SYSTEM_DESIGN_GUIDE.md
+AGENTIC_PATTERNS_GUIDE.md
+*.docx
+
+# Secrets
+.env
+.env.*
+!.env.example
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+*.egg-info/
+
+# Node
+node_modules/
+dist/
+*.tsbuildinfo
+
+# Uploads / local data
+uploads/
+*.db
+*.sqlite3
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+frontend/openapi.json
+docs/screenshots/failure.png
+backend/evals/results-*.json
+
+# Local conversation exports & deliverable archives
+2026-*.txt
+*.zip
