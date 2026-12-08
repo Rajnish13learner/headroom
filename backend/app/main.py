@@ -11,9 +11,9 @@ from fastapi.staticfiles import StaticFiles
 from sqlalchemy import text
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
-from app.api.routes import admin, auth, leaves
+from app.api.routes import admin, auth, leaves, org
 from app.core.config import get_settings
-from app.core.db import dispose_engine, get_engine, get_sessionmaker
+from app.core.db import check_connection_privileges, dispose_engine, get_engine
 from app.core.errors import register_error_handlers
 from app.core.hardening import SecurityHeadersMiddleware
 from app.core.logging import RequestContextMiddleware, configure_logging, log
@@ -25,9 +25,10 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     if settings.seed_demo_data:
         from app.seed import seed
 
-        async with get_sessionmaker()() as session:
-            if await seed(session):
-                log.info("demo_data_ready")
+        if await seed():
+            log.info("demo_data_ready")
+    await check_connection_privileges()
+
     from app.ai.runtime import ai_runtime
 
     await ai_runtime.start()
@@ -42,9 +43,10 @@ def create_app() -> FastAPI:
     configure_logging(settings.log_level, settings.log_json)
     app = FastAPI(
         title=f"{settings.app_name} API",
-        version="1.0.0",
-        description="Employee leave management: multi-level approvals, documents, audit "
-        "trail and an AI assistant. Errors follow RFC 9457 (application/problem+json).",
+        version="2.0.0",
+        description="Multi-tenant leave management: workspaces, multi-level approvals, "
+        "documents with verification, capacity awareness, an audit trail and an AI "
+        "assistant. Errors follow RFC 9457 (application/problem+json).",
         lifespan=lifespan,
         docs_url="/api/docs",
         openapi_url="/api/openapi.json",
@@ -64,7 +66,14 @@ def create_app() -> FastAPI:
     from app.api.routes import ai, extras
 
     api = APIRouter(prefix="/api/v1")
-    for r in (auth.router, leaves.router, admin.router, ai.router, extras.router):
+    for r in (
+        auth.router,
+        org.router,
+        leaves.router,
+        admin.router,
+        ai.router,
+        extras.router,
+    ):
         api.include_router(r)
     app.include_router(api)
 

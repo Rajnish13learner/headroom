@@ -1,7 +1,7 @@
 """Generate small, valid, text-bearing PDFs for demo data (no external dependency)."""
 
 
-def make_pdf(lines: list[str], producer: str = "Akasa Demo Generator") -> bytes:
+def make_pdf(lines: list[str], producer: str = "Headroom Demo Generator") -> bytes:
     def esc(t: str) -> str:
         return t.replace("\\", "\\\\").replace("(", "\\(").replace(")", "\\)")
 

@@ -37,9 +37,15 @@ async def test_documents_are_served_sandboxed(client: httpx.AsyncClient, org: Or
 
 async def test_login_is_rate_limited(client: httpx.AsyncClient, org: Org) -> None:
     for _ in range(10):
-        r = await client.post("/auth/login", json={"email": "emp@t.demo", "password": "wrong"})
+        r = await client.post(
+            "/auth/login",
+            json={"workspace": org.slug, "email": "emp@acme.demo", "password": "wrong"},
+        )
         assert r.status_code == 401
-    r = await client.post("/auth/login", json={"email": "emp@t.demo", "password": PASSWORD})
+    r = await client.post(
+        "/auth/login",
+        json={"workspace": org.slug, "email": "emp@acme.demo", "password": PASSWORD},
+    )
     assert r.status_code == 429 and r.json()["code"] == "rate_limited"
     assert int(r.headers["retry-after"]) > 0
 

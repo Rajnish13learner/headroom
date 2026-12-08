@@ -11,6 +11,14 @@ export type ChatOut = Schemas['ChatOut']
 export type CopilotOut = Schemas['CopilotOut']
 export type DemoAccount = Schemas['DemoAccount']
 export type Policy = Schemas['PolicyOut']
+export type Org = Schemas['OrgOut']
+export type OrgSettings = Schemas['OrgSettingsOut']
+export type OrgOverview = Schemas['OrgOverviewOut']
+export type Person = Schemas['PersonOut']
+export type PersonIn = Schemas['PersonIn']
+export type PersonPatch = Schemas['PersonPatch']
+export type Department = Schemas['DepartmentOut']
+export type Role = Person['role']
 
 /** RFC 9457 problem details from the API; `detail` is written for end users. */
 export class ApiError extends Error {
@@ -27,11 +35,23 @@ export class ApiError extends Error {
   }
 }
 
-const TOKEN_KEY = 'akasa-leave.token'
+const TOKEN_KEY = 'headroom.token'
 export const tokenStore = {
   get: () => sessionStorage.getItem(TOKEN_KEY),
   set: (t: string) => sessionStorage.setItem(TOKEN_KEY, t),
   clear: () => sessionStorage.removeItem(TOKEN_KEY),
+}
+
+/**
+ * The last workspace signed in to, remembered so people type their address once.
+ * localStorage, not sessionStorage: the token must not outlive the tab, but the
+ * workspace address is not a secret and is tedious to retype.
+ */
+const WORKSPACE_KEY = 'headroom.workspace'
+export const workspaceStore = {
+  get: () => localStorage.getItem(WORKSPACE_KEY) ?? '',
+  set: (s: string) => localStorage.setItem(WORKSPACE_KEY, s),
+  clear: () => localStorage.removeItem(WORKSPACE_KEY),
 }
 
 type Body = Record<string, unknown> | FormData | undefined
@@ -109,6 +129,13 @@ export type Notice = {
   requestId: number | null
   read: boolean
   createdAt: string
+}
+export type Directory = {
+  id: number
+  name: string
+  title: string | null
+  role: Role
+  department: string | null
 }
 export type Blackout = {
   id: number

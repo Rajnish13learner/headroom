@@ -54,19 +54,51 @@ async def act(
 
 # ---------------------------------------------------------------- auth
 async def test_login_and_me(client: httpx.AsyncClient, org: Org) -> None:
-    r = await client.post("/auth/login", json={"email": "emp@t.demo", "password": PASSWORD})
+    r = await client.post(
+        "/auth/login",
+        json={"workspace": org.slug, "email": "emp@acme.demo", "password": PASSWORD},
+    )
     assert r.status_code == 200
     token = r.json()["accessToken"]
+    body = r.json()["user"]
+    assert body["organization"]["slug"] == org.slug
     me = await client.get("/auth/me", headers={"Authorization": f"Bearer {token}"})
     assert me.json()["name"] == "Emp" and me.json()["managerName"] == "Mgr"
 
 
+async def test_same_email_in_two_workspaces_are_different_people(
+    client: httpx.AsyncClient, org: Org
+) -> None:
+    """E-mail is unique per organisation, so the workspace decides who signs in.
+
+    Both tenants have an ``emp`` with the same local part; each sign-in must land in its
+    own workspace and nowhere near the other's data.
+    """
+    for slug, domain in ((org.slug, "acme.demo"), (org.other.slug, "globex.demo")):
+        r = await client.post(
+            "/auth/login",
+            json={"workspace": slug, "email": f"emp@{domain}", "password": PASSWORD},
+        )
+        assert r.status_code == 200, r.text
+        assert r.json()["user"]["organization"]["slug"] == slug
+
+    # The right password with the wrong workspace is still a failed sign-in.
+    r = await client.post(
+        "/auth/login",
+        json={"workspace": org.other.slug, "email": "emp@acme.demo", "password": PASSWORD},
+    )
+    assert r.status_code == 401
+
+
 async def test_bad_login_is_friendly_problem_json(client: httpx.AsyncClient, org: Org) -> None:
-    r = await client.post("/auth/login", json={"email": "emp@t.demo", "password": "nope"})
+    r = await client.post(
+        "/auth/login",
+        json={"workspace": org.slug, "email": "emp@acme.demo", "password": "nope"},
+    )
     assert r.status_code == 401
     assert r.headers["content-type"].startswith("application/problem+json")
     body = r.json()
-    assert body["code"] == "authentication_failed" and "don't match" in body["detail"]
+    assert body["code"] == "authentication_failed" and "doesn't match" in body["detail"]
     assert body["requestId"]
 
 
@@ -282,7 +314,11 @@ async def test_audit_log_is_append_only_in_the_database(app: object, org: Org) -
 
     async with get_engine().begin() as conn:
         await conn.execute(
-            text("INSERT INTO audit_logs (channel, action, entity) VALUES ('system', 'x', 'y')")
+            text(
+                "INSERT INTO audit_logs (org_id, channel, action, entity) "
+                "VALUES (:org, 'system', 'x', 'y')"
+            ),
+            {"org": org.org_id},
         )
     with pytest.raises(DBAPIError, match="append-only"):
         async with get_engine().begin() as conn:

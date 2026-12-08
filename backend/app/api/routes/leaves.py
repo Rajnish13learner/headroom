@@ -20,18 +20,22 @@ from app.services.leave_service import Actor, Upload
 router = APIRouter(tags=["leaves"])
 
 
-async def _run_checks(request_id: int) -> None:
+async def _run_checks(org_id: int, request_id: int) -> None:
     from app.api.routes.extras import run_document_checks
 
-    await run_document_checks(request_id)
+    await run_document_checks(org_id, request_id)
 
 
 _CHUNK = 64 * 1024
 
 
-async def read_uploads(files: list[UploadFile] | None) -> list[Upload]:
-    """Read uploads with a hard size cap (never trust Content-Length)."""
-    limit = get_settings().policy.max_document_bytes
+async def read_uploads(files: list[UploadFile] | None, limit: int | None = None) -> list[Upload]:
+    """Read uploads with a hard size cap (never trust Content-Length).
+
+    ``limit`` comes from the caller's organisation; the platform ceiling applies when no
+    organisation is in play.
+    """
+    limit = limit or get_settings().max_upload_bytes
     out: list[Upload] = []
     for f in files or []:
         if not f.filename:
@@ -52,13 +56,19 @@ async def read_uploads(files: list[UploadFile] | None) -> list[Upload]:
 
 
 @router.get("/policy", response_model=PolicyOut)
-async def policy() -> PolicyOut:
-    """Policy is exposed so the UI mirrors server rules instead of hard-coding them."""
-    p = get_settings().policy
+async def policy(svc: LeaveServiceDep) -> PolicyOut:
+    """Policy is exposed so the UI mirrors server rules instead of hard-coding them.
+
+    It comes from the caller's organisation, so two customers on one deployment get their
+    own thresholds and the form they see matches the rules they are held to.
+    """
+    p = svc.policy
     return PolicyOut(
         escalation_threshold_days=p.escalation_threshold_days,
         max_span_days=p.max_span_days,
+        max_advance_days=p.max_advance_days,
         max_upload_mb=p.max_document_bytes // (1024 * 1024),
+        max_documents=p.max_documents,
         allowed_document_types=sorted(p.allowed_document_types),
     )
 
@@ -83,10 +93,10 @@ async def apply_for_leave(
         from_date=from_date,
         to_date=to_date,
         reason=reason,
-        uploads=await read_uploads(documents),
+        uploads=await read_uploads(documents, svc.policy.max_document_bytes),
     )
     if req.attachments:
-        background.add_task(_run_checks, req.id)
+        background.add_task(_run_checks, svc.org_id, req.id)
     return leave_detail(req, user, await svc.acting_for(user))
 
 
@@ -109,7 +119,11 @@ async def leave_timeline(
     q = (
         select(AuditLog)
         .options(selectinload(AuditLog.actor))
-        .where(AuditLog.entity == "leave_request", AuditLog.entity_id == request_id)
+        .where(
+            AuditLog.org_id == svc.org_id,
+            AuditLog.entity == "leave_request",
+            AuditLog.entity_id == request_id,
+        )
         .order_by(AuditLog.id)
     )
     return [audit_out(a) for a in (await session.scalars(q)).all()]
@@ -137,11 +151,11 @@ async def respond_to_info_request(
         Actor(user),
         request_id,
         comment=comment,
-        uploads=await read_uploads(documents),
+        uploads=await read_uploads(documents, svc.policy.max_document_bytes),
         expected_version=version,
     )
     if req.attachments:
-        background.add_task(_run_checks, req.id)
+        background.add_task(_run_checks, svc.org_id, req.id)
     return leave_detail(req, user, await svc.acting_for(user))
 
 

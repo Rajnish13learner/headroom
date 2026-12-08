@@ -32,19 +32,19 @@ export default function Admin() {
           <h2 className="text-[15px] font-bold">Where every request stands</h2>
           <p className="text-[13px] text-ink-2 tnum">
             {total} total
-            {!!stats.data?.pendingOver48H && <> · <b className="text-amber">{stats.data.pendingOver48H} waiting over 48h</b></>}
+            {!!stats.data?.pendingOver48H && <> · <b className="text-awaiting">{stats.data.pendingOver48H} waiting over 48h</b></>}
             {!!stats.data?.viaAssistant && <> · {stats.data.viaAssistant} via assistant</>}
           </p>
         </div>
         {/* Proportional status bar: one glance shows where requests are stuck. */}
-        <div className="mt-4 flex h-3 gap-0.5 overflow-hidden rounded-full bg-haze" role="img" aria-label="Requests by status">
+        <div className="mt-4 flex h-3 gap-0.5 overflow-hidden rounded-full bg-inset" role="img" aria-label="Requests by status">
           {stats.data && ORDER.map((s) => {
             const n = stats.data.byStatus[s] ?? 0
             return n ? <div key={s} className={clsx(STATUS[s].cls.split(' ')[1].replace('text-', 'bg-'))} style={{ width: `${(n / total) * 100}%` }} /> : null
           })}
         </div>
         <div className="mt-3 flex flex-wrap gap-2">
-          <button onClick={() => setStatus(undefined)} className={clsx('press rounded-full px-3 py-1 text-[12px] font-semibold', !status ? 'bg-ink text-white' : 'bg-haze text-ink-2')}>All</button>
+          <button onClick={() => setStatus(undefined)} className={clsx('press rounded-full px-3 py-1 text-[12px] font-semibold', !status ? 'bg-ink text-white' : 'bg-inset text-ink-2')}>All</button>
           {ORDER.map((s) => (
             <button key={s} onClick={() => { setStatus(s); setTab('requests') }} className={clsx('press rounded-full px-3 py-1 text-[12px] font-semibold', status === s ? 'ring-2 ring-ink/30' : '', STATUS[s].cls)}>
               {STATUS[s].label} <span className="tnum">{stats.data?.byStatus[s] ?? 0}</span>
@@ -57,7 +57,7 @@ export default function Admin() {
         <div className="flex gap-1 border-b border-rule px-4 py-3" role="tablist">
           {(['requests', 'audit', 'blackouts'] as const).map((t) => (
             <button key={t} role="tab" aria-selected={tab === t} onClick={() => setTab(t)}
-              className={`press rounded-full px-3.5 py-1.5 text-[13px] font-semibold ${tab === t ? 'bg-ink text-white' : 'text-ink-2 hover:bg-haze'}`}>
+              className={`press rounded-full px-3.5 py-1.5 text-[13px] font-semibold ${tab === t ? 'bg-ink text-white' : 'text-ink-2 hover:bg-inset'}`}>
               {t === 'requests' ? 'All requests' : t === 'audit' ? 'Audit log' : 'Blackout periods'}
             </button>
           ))}
@@ -74,7 +74,7 @@ export default function Admin() {
               </thead>
               <tbody className="divide-y divide-rule">
                 {audit.data?.map((a) => (
-                  <tr key={a.id} className="hover:bg-haze/50">
+                  <tr key={a.id} className="hover:bg-inset/50">
                     <td className="px-5 py-2.5 font-mono text-[12px] whitespace-nowrap text-ink-2 tnum">{new Date(a.createdAt).toLocaleString('en-GB', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit', second: '2-digit' })}</td>
                     <td className="py-2.5 font-semibold">{a.actorName ?? 'system'}</td>
                     <td className="py-2.5 font-mono text-[12px]">{a.action}</td>
@@ -82,7 +82,7 @@ export default function Admin() {
                       {a.entity === 'leave_request' && a.entityId ? <button className="font-mono underline decoration-rule-strong underline-offset-2 hover:text-ink" onClick={() => setOpen(a.entityId!)}>#{String(a.entityId).padStart(4, '0')}</button> : `${a.entity}${a.entityId ? ` #${a.entityId}` : ''}`}
                     </td>
                     <td className="py-2.5 font-mono text-[12px] text-ink-2">{a.before?.status || a.after?.status ? `${(a.before?.status as string) ?? '∅'} → ${(a.after?.status as string) ?? '∅'}` : ''}</td>
-                    <td className="px-5 py-2.5"><span className={clsx('rounded px-1.5 py-0.5 text-[11px] font-semibold', a.channel === 'assistant' ? 'bg-sunrise-wash text-sunrise-deep' : 'bg-haze text-ink-2')}>{a.channel}</span></td>
+                    <td className="px-5 py-2.5"><span className={clsx('rounded px-1.5 py-0.5 text-[11px] font-semibold', a.channel === 'assistant' ? 'bg-accent-wash text-accent-deep' : 'bg-inset text-ink-2')}>{a.channel}</span></td>
                   </tr>
                 ))}
               </tbody>

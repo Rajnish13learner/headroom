@@ -27,7 +27,7 @@ export function RequestSheet({ id, onClose }: { id: number | null; onClose: () =
           aria-describedby={undefined}
           onOpenAutoFocus={(e) => { e.preventDefault(); (e.currentTarget as HTMLElement).focus() }}
           tabIndex={-1}
-          className="fixed inset-y-0 right-0 z-50 flex w-full max-w-[560px] flex-col bg-sky shadow-float outline-none data-[state=open]:animate-[sheet-in_260ms_var(--ease-out-quint)] sm:inset-y-2 sm:right-2 sm:rounded-[var(--radius-sheet)]"
+          className="fixed inset-y-0 right-0 z-50 flex w-full max-w-[560px] flex-col bg-canvas shadow-float outline-none data-[state=open]:animate-[sheet-in_260ms_var(--ease-out-quint)] sm:inset-y-2 sm:right-2 sm:rounded-[var(--radius-sheet)]"
         >
           {id != null && <SheetBody id={id} />}
         </Dialog.Content>
@@ -54,7 +54,7 @@ function SheetBody({ id }: { id: number }) {
           REQUEST #{String(id).padStart(4, '0')}
         </Dialog.Title>
         <Dialog.Close asChild>
-          <button className="press grid size-9 place-items-center rounded-full text-ink-2 hover:bg-haze" aria-label="Close">
+          <button className="press grid size-9 place-items-center rounded-full text-ink-2 hover:bg-inset" aria-label="Close">
             <X className="size-5" />
           </button>
         </Dialog.Close>
@@ -64,7 +64,7 @@ function SheetBody({ id }: { id: number }) {
         {leave.error && <ErrorNote error={leave.error} />}
         {d && (
           <div className="space-y-4">
-            <section className="rise rounded-[var(--radius-card)] bg-cloud p-5 shadow-lift">
+            <section className="rise rounded-[var(--radius-card)] bg-surface p-5 shadow-lift">
               <div className="mb-4 flex items-start justify-between gap-3">
                 <div>
                   <div className="text-[16px] font-bold text-ink">{d.employeeName}</div>
@@ -76,14 +76,14 @@ function SheetBody({ id }: { id: number }) {
               <div className="mt-3 flex gap-4 text-[13px] text-ink-2">
                 <span className="tnum"><b className="text-ink">{d.totalDays}</b> calendar {d.totalDays === 1 ? 'day' : 'days'}</span>
                 <span className="tnum"><b className="text-ink">{d.workingDays}</b> working</span>
-                {d.steps.length > 1 && <span className="font-semibold text-violet">2-level approval</span>}
+                {d.steps.length > 1 && <span className="font-semibold text-review">2-level approval</span>}
               </div>
               {d.blackoutName && (
-                <div className="mt-3 inline-flex items-center gap-1.5 rounded-full bg-violet-wash px-2.5 py-1 text-[12px] font-semibold text-violet">
+                <div className="mt-3 inline-flex items-center gap-1.5 rounded-full bg-review-wash px-2.5 py-1 text-[12px] font-semibold text-review">
                   <CalendarRange className="size-3.5" aria-hidden /> In blackout: {d.blackoutName}
                 </div>
               )}
-              <p className="mt-4 rounded-[var(--radius-control)] bg-haze/70 px-3.5 py-3 text-[14px] text-ink [overflow-wrap:anywhere]">{d.reason}</p>
+              <p className="mt-4 rounded-[var(--radius-control)] bg-inset/70 px-3.5 py-3 text-[14px] text-ink [overflow-wrap:anywhere]">{d.reason}</p>
               <div className="mt-5 border-t border-rule pt-4">
                 <ApprovalLegs leave={d} />
               </div>
@@ -136,15 +136,15 @@ function ActionPanel({ leave }: { leave: LeaveDetail }) {
 
   if (leave.allowedActions.length === 1 && leave.allowedActions[0] === 'CANCEL') {
     return (
-      <section className="flex items-center justify-between gap-3 rounded-[var(--radius-card)] bg-cloud px-5 py-3.5 shadow-lift">
+      <section className="flex items-center justify-between gap-3 rounded-[var(--radius-card)] bg-surface px-5 py-3.5 shadow-lift">
         <p className="text-[13px] text-ink-2">Plans changed? You can withdraw until it's decided.</p>
-        <ConfirmButton className="shrink-0 text-hold hover:bg-hold-wash hover:text-hold" label="Withdraw" confirmLabel="Withdraw?" loading={mutate.isPending} onConfirm={() => run('CANCEL')} />
+        <ConfirmButton className="shrink-0 text-declined hover:bg-declined-wash hover:text-declined" label="Withdraw" confirmLabel="Withdraw?" loading={mutate.isPending} onConfirm={() => run('CANCEL')} />
       </section>
     )
   }
 
   return (
-    <section className="rounded-[var(--radius-card)] bg-cloud p-5 shadow-lift ring-1 ring-sunrise/20">
+    <section className="rounded-[var(--radius-card)] bg-surface p-5 shadow-lift ring-1 ring-accent/20">
       <h3 className="mb-3 text-[13px] font-bold text-ink">
         {leave.allowedActions.includes('RESPOND') ? 'The approver needs more information' : employeeView ? 'Your request' : 'Your decision'}
       </h3>
@@ -177,7 +177,7 @@ function ActionPanel({ leave }: { leave: LeaveDetail }) {
           </Button>
         ))}
         {leave.allowedActions.includes('CANCEL') && (
-          <ConfirmButton className="ml-auto text-hold hover:bg-hold-wash hover:text-hold" label="Withdraw" confirmLabel="Withdraw this request?" loading={mutate.isPending && mutate.variables?.action === 'CANCEL'} onConfirm={() => run('CANCEL')} />
+          <ConfirmButton className="ml-auto text-declined hover:bg-declined-wash hover:text-declined" label="Withdraw" confirmLabel="Withdraw this request?" loading={mutate.isPending && mutate.variables?.action === 'CANCEL'} onConfirm={() => run('CANCEL')} />
         )}
       </div>
     </section>
@@ -187,12 +187,12 @@ function ActionPanel({ leave }: { leave: LeaveDetail }) {
 function CopilotCard({ id }: { id: number }) {
   const [on, setOn] = useState(false)
   const q = useCopilot(id, on)
-  const tone = { high: 'bg-hold-wash text-hold', medium: 'bg-amber-wash text-amber', low: 'bg-haze text-ink-2', info: 'bg-cleared-wash text-cleared' } as const
+  const tone = { high: 'bg-declined-wash text-declined', medium: 'bg-awaiting-wash text-awaiting', low: 'bg-inset text-ink-2', info: 'bg-granted-wash text-granted' } as const
   return (
-    <section className="rounded-[var(--radius-card)] bg-sunrise-wash/60 p-5 shadow-lift">
+    <section className="rounded-[var(--radius-card)] bg-accent-wash/60 p-5 shadow-lift">
       <div className="flex items-center justify-between gap-3">
         <h3 className="flex items-center gap-2 text-[13px] font-bold text-ink">
-          <Sparkles className="size-4 text-sunrise" aria-hidden /> Review co-pilot
+          <Sparkles className="size-4 text-accent" aria-hidden /> Review co-pilot
         </h3>
         {!on && <Button size="sm" onClick={() => setOn(true)}>Summarise & check</Button>}
       </div>
@@ -225,11 +225,11 @@ function Conversation({ leave }: { leave: LeaveDetail }) {
   if (!leave.comments.length) return null
   const kind: Record<string, string> = { APPROVAL: 'approved', REJECTION: 'rejected', INFO_REQUEST: 'asked', INFO_RESPONSE: 'replied' }
   return (
-    <section className="rounded-[var(--radius-card)] bg-cloud p-5 shadow-lift">
+    <section className="rounded-[var(--radius-card)] bg-surface p-5 shadow-lift">
       <h3 className="mb-3 text-[13px] font-bold text-ink">Comments</h3>
       <ul className="space-y-3">
         {leave.comments.map((c) => (
-          <li key={c.id} className={clsx('max-w-[90%] rounded-[var(--radius-card)] px-3.5 py-2.5', c.authorName === leave.employeeName ? 'ml-auto bg-ink text-white' : 'bg-haze text-ink')}>
+          <li key={c.id} className={clsx('max-w-[90%] rounded-[var(--radius-card)] px-3.5 py-2.5', c.authorName === leave.employeeName ? 'ml-auto bg-ink text-white' : 'bg-inset text-ink')}>
             <div className={clsx('mb-0.5 text-[11px] font-semibold', c.authorName === leave.employeeName ? 'text-white/70' : 'text-ink-3')}>
               {c.authorName} {kind[c.kind] ?? ''} · {new Date(c.createdAt).toLocaleString('en-GB', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })}
             </div>
@@ -259,10 +259,10 @@ function Timeline({ id }: { id: number }) {
       <ol className="relative space-y-3 border-l border-rule-strong pl-4">
         {t.data.map((e) => (
           <li key={e.id} className="relative">
-            <span className="absolute top-1.5 -left-[21px] size-2.5 rounded-full border-2 border-sky bg-ink-3" />
+            <span className="absolute top-1.5 -left-[21px] size-2.5 rounded-full border-2 border-canvas bg-ink-3" />
             <div className="text-[13px] text-ink">
               <b>{AUDIT_LABEL[e.action] ?? e.action}</b> by {e.actorName ?? 'system'}
-              {e.channel === 'assistant' && <span className="ml-1 text-sunrise-deep">(via assistant)</span>}
+              {e.channel === 'assistant' && <span className="ml-1 text-accent-deep">(via assistant)</span>}
             </div>
             <div className="font-mono text-[11px] text-ink-3 tnum">
               {new Date(e.createdAt).toLocaleString('en-GB')} · {(e.before?.status as string) ?? '-'} → {(e.after?.status as string) ?? '-'}
@@ -279,10 +279,10 @@ function TeamCoverage({ leave }: { leave: LeaveDetail }) {
   if (!q.data || !q.data.teamSize) return null
   const shortDays = q.data.shortDays ?? []
   return (
-    <section className="rounded-[var(--radius-card)] bg-cloud p-5 shadow-lift">
+    <section className="rounded-[var(--radius-card)] bg-surface p-5 shadow-lift">
       <div className="mb-3 flex items-baseline justify-between gap-2">
         <h3 className="text-[13px] font-bold text-ink">Team on duty</h3>
-        <span className={shortDays.length ? 'text-[12px] font-semibold text-hold' : 'text-[12px] text-cleared'}>
+        <span className={shortDays.length ? 'text-[12px] font-semibold text-declined' : 'text-[12px] text-granted'}>
           {shortDays.length ? `${shortDays.length} short-staffed ${shortDays.length === 1 ? 'day' : 'days'} if approved` : 'Covered if approved'}
         </span>
       </div>

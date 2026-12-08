@@ -10,26 +10,26 @@ import { Button, FieldError } from './ui'
 type Att = LeaveDetail['attachments'][number]
 
 const VERDICT = {
-  consistent: { label: 'Looks consistent', cls: 'bg-cleared-wash text-cleared', icon: ShieldCheck },
-  needs_review: { label: 'Needs a closer look', cls: 'bg-amber-wash text-amber', icon: CircleHelp },
-  suspicious: { label: 'Suspicious', cls: 'bg-hold-wash text-hold', icon: TriangleAlert },
+  consistent: { label: 'Looks consistent', cls: 'bg-granted-wash text-granted', icon: ShieldCheck },
+  needs_review: { label: 'Needs a closer look', cls: 'bg-awaiting-wash text-awaiting', icon: CircleHelp },
+  suspicious: { label: 'Suspicious', cls: 'bg-declined-wash text-declined', icon: TriangleAlert },
 } as const
 const STATUS_ICON = {
-  pass: <CheckCircle2 className="size-4 text-cleared" aria-label="pass" />,
-  warn: <TriangleAlert className="size-4 text-amber" aria-label="warning" />,
-  fail: <XCircle className="size-4 text-hold" aria-label="fail" />,
+  pass: <CheckCircle2 className="size-4 text-granted" aria-label="pass" />,
+  warn: <TriangleAlert className="size-4 text-awaiting" aria-label="warning" />,
+  fail: <XCircle className="size-4 text-declined" aria-label="fail" />,
   unknown: <CircleHelp className="size-4 text-ink-3" aria-label="unknown" />,
 }
 const HUMAN = {
-  VERIFIED: { label: 'Verified', cls: 'bg-cleared text-white' },
-  FLAGGED: { label: 'Flagged', cls: 'bg-hold text-white' },
-  PENDING: { label: 'Not verified', cls: 'bg-haze text-ink-2' },
+  VERIFIED: { label: 'Verified', cls: 'bg-granted text-white' },
+  FLAGGED: { label: 'Flagged', cls: 'bg-declined text-white' },
+  PENDING: { label: 'Not verified', cls: 'bg-inset text-ink-2' },
 } as const
 
 export function DocumentsSection({ leave, reviewer }: { leave: LeaveDetail; reviewer: boolean }) {
   if (!leave.attachments.length) return null
   return (
-    <section className="rounded-[var(--radius-card)] bg-cloud p-5 shadow-lift">
+    <section className="rounded-[var(--radius-card)] bg-surface p-5 shadow-lift">
       <div className="mb-3 flex items-center justify-between">
         <h3 className="text-[13px] font-bold text-ink">Documents</h3>
         {reviewer && <span className="text-[11px] text-ink-3">Automated checks advise - you verify</span>}
@@ -74,7 +74,7 @@ function DocumentItem({ att, reviewer }: { att: Att; reviewer: boolean }) {
       <div className="flex items-center gap-3">
         <button
           onClick={() => openAttachment(att.id, att.filename).catch((e: Error) => toast.error(e.message))}
-          className="press flex min-h-10 min-w-0 flex-1 items-center gap-2.5 rounded-[var(--radius-control)] px-1 text-left hover:bg-haze/60"
+          className="press flex min-h-10 min-w-0 flex-1 items-center gap-2.5 rounded-[var(--radius-control)] px-1 text-left hover:bg-inset/60"
         >
           <FileText className="size-4 shrink-0 text-ink-3" aria-hidden />
           <span className="truncate text-[13px] font-semibold text-ink underline decoration-rule-strong underline-offset-2">{att.filename}</span>
@@ -86,7 +86,7 @@ function DocumentItem({ att, reviewer }: { att: Att; reviewer: boolean }) {
       {reviewer && (
         <div className="mt-2.5">
           {!check ? (
-            <div className="flex items-center justify-between gap-2 rounded-[var(--radius-control)] bg-haze/60 px-3 py-2 text-[12px] text-ink-3">
+            <div className="flex items-center justify-between gap-2 rounded-[var(--radius-control)] bg-inset/60 px-3 py-2 text-[12px] text-ink-3">
               <span>Automated check pending…</span>
               <Button size="sm" variant="ghost" loading={recheck.isPending} onClick={() => recheck.mutate()}>
                 <ScanSearch className="size-3.5" /> Run now
@@ -151,7 +151,7 @@ function DocumentItem({ att, reviewer }: { att: Att; reviewer: boolean }) {
         </div>
       )}
       {!reviewer && att.verification === 'FLAGGED' && (
-        <p className="mt-2 rounded-[var(--radius-control)] bg-hold-wash px-3 py-2 text-[12px] text-hold">
+        <p className="mt-2 rounded-[var(--radius-control)] bg-declined-wash px-3 py-2 text-[12px] text-declined">
           Flagged by your approver{att.verificationNote ? `: ${att.verificationNote}` : ''}. You may upload a replacement when responding.
         </p>
       )}

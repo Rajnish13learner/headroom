@@ -26,13 +26,13 @@ from langgraph.prebuilt import ToolNode
 from langgraph.types import interrupt
 
 from app.ai.tools import ASSISTANT_TOOLS
-from app.core.db import get_sessionmaker
+from app.core.db import open_session
 from app.domain.enums import Channel
 from app.domain.errors import DomainError
 from app.models import User
 from app.services.leave_service import Actor, LeaveService
 
-SYSTEM_PROMPT = """You are the leave assistant for an airline's employee leave portal.
+SYSTEM_PROMPT = """You are the leave assistant in {org}'s employee leave portal.
 Today is {today} ({weekday}). The user is {name} ({title}).
 
 Calendar for the next two weeks (use it; never compute weekdays yourself):
@@ -116,6 +116,7 @@ def build_assistant_graph(
                 calendar=_calendar(today.date()),
                 name=c.get("user_name", "the user"),
                 title=c.get("user_title") or "employee",
+                org=c.get("org_name") or "your organisation",
             )
         )
         reply = await llm.ainvoke([system, *state["messages"]], config)
@@ -156,11 +157,14 @@ def build_assistant_graph(
     async def submit(state: AssistantState, config: RunnableConfig) -> dict[str, Any]:
         draft = state["draft"]
         assert draft is not None
-        uid = int(config["configurable"]["user_id"])
-        async with get_sessionmaker()() as session:
+        c = config["configurable"]
+        uid, org_id = int(c["user_id"]), int(c["org_id"])
+        async for session in open_session(org_id):
             user = await session.get(User, uid)
             assert user is not None
-            svc = LeaveService(session)
+            svc = LeaveService(
+                session, org_id=org_id, timezone=str(c.get("timezone") or "UTC")
+            )
             try:
                 req = await svc.submit(
                     Actor(user, Channel.ASSISTANT),

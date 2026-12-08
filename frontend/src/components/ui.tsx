@@ -4,11 +4,11 @@ import { useEffect, useState, type ButtonHTMLAttributes, type ReactNode } from '
 
 type Variant = 'primary' | 'secondary' | 'ghost' | 'danger' | 'success'
 const VARIANTS: Record<Variant, string> = {
-  primary: 'bg-sunrise-deep text-white hover:bg-[#963608] shadow-[0_1px_2px_rgb(181_65_11/0.35)]',
-  secondary: 'bg-cloud text-ink shadow-lift hover:bg-haze',
-  ghost: 'text-ink-2 hover:bg-haze hover:text-ink',
-  danger: 'bg-cloud text-hold shadow-lift hover:bg-hold-wash',
-  success: 'bg-cleared text-white hover:bg-cleared/90',
+  primary: 'bg-accent-deep text-white hover:bg-[#963608] shadow-[0_1px_2px_rgb(181_65_11/0.35)]',
+  secondary: 'bg-surface text-ink shadow-lift hover:bg-inset',
+  ghost: 'text-ink-2 hover:bg-inset hover:text-ink',
+  danger: 'bg-surface text-declined shadow-lift hover:bg-declined-wash',
+  success: 'bg-granted text-white hover:bg-granted/90',
 }
 
 export function Button({
@@ -29,7 +29,7 @@ export function Button({
       disabled={rest.disabled || loading}
       className={clsx(
         'press inline-flex items-center justify-center gap-2 rounded-[var(--radius-control)] font-semibold',
-        'transition-colors duration-150 outline-none focus-visible:ring-3 focus-visible:ring-sunrise/30',
+        'transition-colors duration-150 outline-none focus-visible:ring-3 focus-visible:ring-accent/30',
         'disabled:cursor-not-allowed disabled:opacity-50',
         size === 'md' ? 'h-10 px-4 text-[14px]' : 'h-8 px-3 text-[13px]',
         VARIANTS[variant],
@@ -43,7 +43,7 @@ export function Button({
 }
 
 export function Card({ className, children }: { className?: string; children: ReactNode }) {
-  return <div className={clsx('rounded-[var(--radius-card)] bg-cloud shadow-lift', className)}>{children}</div>
+  return <div className={clsx('rounded-[var(--radius-card)] bg-surface shadow-lift', className)}>{children}</div>
 }
 
 export function Label({ children, hint, htmlFor }: { children: ReactNode; hint?: ReactNode; htmlFor?: string }) {
@@ -58,7 +58,7 @@ export function Label({ children, hint, htmlFor }: { children: ReactNode; hint?:
 export function FieldError({ id, children }: { id: string; children?: ReactNode }) {
   if (!children) return null
   return (
-    <p id={id} role="alert" className="mt-1.5 text-[13px] font-medium text-hold">
+    <p id={id} role="alert" className="mt-1.5 text-[13px] font-medium text-declined">
       {children}
     </p>
   )
@@ -67,7 +67,7 @@ export function FieldError({ id, children }: { id: string; children?: ReactNode 
 export function Empty({ icon, title, children }: { icon: ReactNode; title: string; children?: ReactNode }) {
   return (
     <div className="flex flex-col items-center px-6 py-14 text-center">
-      <div className="mb-3 grid size-11 place-items-center rounded-full bg-haze text-ink-3">{icon}</div>
+      <div className="mb-3 grid size-11 place-items-center rounded-full bg-inset text-ink-3">{icon}</div>
       <p className="font-semibold text-ink">{title}</p>
       {children && <p className="mt-1 max-w-sm text-[13px] text-ink-3">{children}</p>}
     </div>
@@ -79,9 +79,9 @@ export function Skeleton({ rows = 3 }: { rows?: number }) {
     <div className="divide-y divide-rule" aria-busy="true" aria-label="Loading">
       {Array.from({ length: rows }, (_, i) => (
         <div key={i} className="flex items-center gap-4 px-5 py-4">
-          <div className="h-4 w-40 animate-pulse rounded bg-haze" />
-          <div className="h-4 flex-1 animate-pulse rounded bg-haze" />
-          <div className="h-6 w-28 animate-pulse rounded-full bg-haze" />
+          <div className="h-4 w-40 animate-pulse rounded bg-inset" />
+          <div className="h-4 flex-1 animate-pulse rounded bg-inset" />
+          <div className="h-6 w-28 animate-pulse rounded-full bg-inset" />
         </div>
       ))}
     </div>
@@ -91,7 +91,7 @@ export function Skeleton({ rows = 3 }: { rows?: number }) {
 export function ErrorNote({ error }: { error: unknown }) {
   const msg = error instanceof Error ? error.message : 'Something went wrong.'
   return (
-    <div role="alert" className="m-4 rounded-[var(--radius-control)] bg-hold-wash px-4 py-3 text-[13px] text-hold">
+    <div role="alert" className="m-4 rounded-[var(--radius-control)] bg-declined-wash px-4 py-3 text-[13px] text-declined">
       {msg}
     </div>
   )
@@ -129,7 +129,7 @@ export function ConfirmButton({
       variant={armed ? 'danger' : variant}
       loading={loading}
       aria-label={armed ? confirmLabel : ariaLabel}
-      className={clsx(armed && 'ring-2 ring-hold/40', className)}
+      className={clsx(armed && 'ring-2 ring-declined/40', className)}
       onClick={() => (armed ? (setArmed(false), onConfirm()) : setArmed(true))}
     >
       <span aria-live="polite">{armed ? confirmLabel : (label ?? children)}</span>

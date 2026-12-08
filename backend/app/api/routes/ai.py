@@ -23,6 +23,7 @@ from app.domain.enums import Role
 from app.domain.errors import DomainError, Forbidden, NotFound
 from app.models import AgentRun, User
 from app.schemas import ApiModel
+from app.services.leave_service import LeaveService
 
 router = APIRouter(prefix="/ai", tags=["ai"])
 
@@ -80,24 +81,45 @@ async def status() -> AIStatus:
     )
 
 
-def _config(user: User, thread_id: str) -> dict[str, Any]:
+def _config(user: User, thread_id: str, svc: LeaveService) -> dict[str, Any]:
+    """Graph config. Everything the tools act on comes from here, and everything here
+    comes from the verified token or the organisation row - never from model output."""
     s = get_settings()
+    org = user.organization
+    p = svc.policy
     return {
         "configurable": {
             "thread_id": thread_id,
             "user_id": user.id,  # tools act as this user - never taken from model output
+            "org_id": org.id,  # tenant scope for every session a tool opens
+            "org_name": org.name,
+            "timezone": org.timezone,
             "user_name": user.name,
             "user_title": user.title,
-            "today": clock.now().isoformat(),
+            "today": clock.now(org.timezone).isoformat(),
+            "policy": {
+                "escalation_threshold_days": p.escalation_threshold_days,
+                "max_span_days": p.max_span_days,
+                "max_advance_days": p.max_advance_days,
+                "max_document_bytes": p.max_document_bytes,
+                "max_documents": p.max_documents,
+            },
         },
         "recursion_limit": s.agent_max_steps * 2 + 2,  # each step = agent + tools node
     }
 
 
 def _own_thread(user: User, thread_id: str | None) -> str:
+    """Thread ids are namespaced by organisation *and* user.
+
+    The LangGraph checkpointer is one shared table keyed by thread id, so it is the one
+    store in the system that RLS does not cover. Putting the org in the key is what keeps
+    a resumed conversation inside its tenant.
+    """
+    prefix = f"o{user.org_id}-u{user.id}-"
     if thread_id is None:
-        return f"u{user.id}-{uuid.uuid4().hex[:16]}"
-    if not thread_id.startswith(f"u{user.id}-"):
+        return f"{prefix}{uuid.uuid4().hex[:16]}"
+    if not thread_id.startswith(prefix):
         raise Forbidden("That conversation belongs to someone else.")
     return thread_id
 
@@ -114,11 +136,16 @@ def _trace(messages: list[BaseMessage]) -> list[dict[str, Any]]:
 
 
 async def _run(
-    session: SessionDep, user: User, thread_id: str, graph_input: Any, label: str
+    session: SessionDep,
+    user: User,
+    svc: LeaveService,
+    thread_id: str,
+    graph_input: Any,
+    label: str,
 ) -> ChatOut:
     if ai_runtime.assistant is None or ai_runtime.info is None:
         raise AIUnavailable("The assistant isn't available right now. The portal works as usual.")
-    cfg = _config(user, thread_id)
+    cfg = _config(user, thread_id, svc)
     before = await ai_runtime.assistant.aget_state(cfg)
     n_before = len(before.values.get("messages", [])) if before.values else 0
     started = time.perf_counter()
@@ -151,6 +178,7 @@ async def _run(
     steps = _trace(new_msgs)
     session.add(
         AgentRun(
+            org_id=user.org_id,
             user_id=user.id,
             kind="assistant",
             thread_id=thread_id,
@@ -176,10 +204,12 @@ async def _run(
 
 
 @router.post("/assistant/chat", response_model=ChatOut)
-async def chat(body: ChatIn, user: CurrentUser, session: SessionDep) -> ChatOut:
+async def chat(
+    body: ChatIn, user: CurrentUser, svc: LeaveServiceDep, session: SessionDep
+) -> ChatOut:
     ai_limiter.check(f"user:{user.id}")
     thread_id = _own_thread(user, body.thread_id)
-    cfg = _config(user, thread_id)
+    cfg = _config(user, thread_id, svc)
     if ai_runtime.assistant is not None:
         st = await ai_runtime.assistant.aget_state(cfg)
         if getattr(st, "interrupts", None):  # new message while a draft awaits -> discard it
@@ -187,6 +217,7 @@ async def chat(body: ChatIn, user: CurrentUser, session: SessionDep) -> ChatOut:
     return await _run(
         session,
         user,
+        svc,
         thread_id,
         {"messages": [HumanMessage(body.message)], "submitted_request_id": None},
         body.message,
@@ -194,18 +225,21 @@ async def chat(body: ChatIn, user: CurrentUser, session: SessionDep) -> ChatOut:
 
 
 @router.post("/assistant/confirm", response_model=ChatOut)
-async def confirm(body: ConfirmIn, user: CurrentUser, session: SessionDep) -> ChatOut:
+async def confirm(
+    body: ConfirmIn, user: CurrentUser, svc: LeaveServiceDep, session: SessionDep
+) -> ChatOut:
     ai_limiter.check(f"user:{user.id}")
     """Resume the paused graph with the human's decision (approve -> submit)."""
     thread_id = _own_thread(user, body.thread_id)
     if ai_runtime.assistant is None:
         raise AIUnavailable("The assistant isn't available right now.")
-    st = await ai_runtime.assistant.aget_state(_config(user, thread_id))
+    st = await ai_runtime.assistant.aget_state(_config(user, thread_id, svc))
     if not getattr(st, "interrupts", None):
         raise NotFound("There's no draft waiting for confirmation in this conversation.")
     return await _run(
         session,
         user,
+        svc,
         thread_id,
         Command(resume={"approve": body.approve}),
         f"[confirm approve={body.approve}]",
@@ -241,6 +275,7 @@ async def copilot(
         error, brief = type(e).__name__, fallback_brief(facts)
     session.add(
         AgentRun(
+            org_id=user.org_id,
             user_id=user.id,
             kind="copilot",
             thread_id=None,

@@ -4,13 +4,13 @@ services:
   db:
     image: postgres:17-alpine
     environment:
-      POSTGRES_USER: leave
-      POSTGRES_PASSWORD: leave
-      POSTGRES_DB: leave
+      POSTGRES_USER: headroom
+      POSTGRES_PASSWORD: headroom
+      POSTGRES_DB: headroom
     ports: ["5432:5432"]
     volumes: [pgdata:/var/lib/postgresql/data]
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U leave -d leave"]
+      test: ["CMD-SHELL", "pg_isready -U headroom -d headroom"]
       interval: 3s
       timeout: 3s
       retries: 20
@@ -20,7 +20,7 @@ services:
     depends_on:
       db: { condition: service_healthy }
     environment:
-      DATABASE_URL: postgresql+psycopg://leave:leave@db:5432/leave
+      DATABASE_URL: postgresql+psycopg://headroom:headroom@db:5432/headroom
       ENVIRONMENT: production
       LOG_JSON: "true"
       JWT_SECRET: ${JWT_SECRET:-local-compose-secret-change-me-0123456789}

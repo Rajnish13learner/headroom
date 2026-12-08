@@ -33,9 +33,9 @@ export default function Login() {
   return (
     <div className="grid min-h-dvh lg:grid-cols-[1fr_520px]">
       <aside className="relative hidden overflow-hidden bg-ink p-12 text-white lg:flex lg:flex-col lg:justify-between">
-        <div className="flex items-center gap-2 text-[15px] font-bold"><Plane className="size-5 text-sunrise" /> Akasa Leave</div>
+        <div className="flex items-center gap-2 text-[15px] font-bold"><Plane className="size-5 text-accent" /> Akasa Leave</div>
         <div>
-          <p className="max-w-md text-[44px] leading-[1.05] font-bold">Time off, cleared for departure.</p>
+          <p className="max-w-md text-[44px] leading-[1.05] font-bold">Time off, granted for departure.</p>
           <p className="mt-4 max-w-md text-[15px] text-white/70">
             Apply in seconds, track every approval leg, and give managers the context they need to keep the roster flying.
           </p>
@@ -61,7 +61,7 @@ export default function Login() {
 
       <main className="flex items-center justify-center p-5 sm:p-10">
         <div className="w-full max-w-[420px]">
-          <div className="mb-8 flex items-center gap-2 text-[15px] font-bold lg:hidden"><Plane className="size-5 text-sunrise" /> Akasa Leave</div>
+          <div className="mb-8 flex items-center gap-2 text-[15px] font-bold lg:hidden"><Plane className="size-5 text-accent" /> Akasa Leave</div>
           <h1 className="text-[22px] font-bold">Sign in</h1>
           <p className="mt-1 text-[13px] text-ink-3">Use a demo account below or your credentials.</p>
 
@@ -72,15 +72,15 @@ export default function Login() {
                   <button
                     onClick={() => go(a.email, a.password)}
                     disabled={!!busy}
-                    className="press group flex w-full items-center gap-3 rounded-[var(--radius-card)] bg-cloud px-4 py-3 text-left shadow-lift hover:shadow-float disabled:opacity-60"
+                    className="press group flex w-full items-center gap-3 rounded-[var(--radius-card)] bg-surface px-4 py-3 text-left shadow-lift hover:shadow-float disabled:opacity-60"
                   >
-                    <span className="grid size-9 shrink-0 place-items-center rounded-full bg-haze text-[13px] font-bold text-ink">
+                    <span className="grid size-9 shrink-0 place-items-center rounded-full bg-inset text-[13px] font-bold text-ink">
                       {a.name.split(' ').map((n) => n[0]).join('')}
                     </span>
                     <span className="min-w-0 flex-1">
                       <span className="flex items-center gap-2 text-[14px] font-semibold text-ink">
                         {a.name}
-                        <span className="rounded bg-sunrise-wash px-1.5 py-0.5 text-[10px] font-bold tracking-wide text-sunrise-deep uppercase">{ROLE_LABEL[a.role]}</span>
+                        <span className="rounded bg-accent-wash px-1.5 py-0.5 text-[10px] font-bold tracking-wide text-accent-deep uppercase">{ROLE_LABEL[a.role]}</span>
                       </span>
                       <span className="block truncate text-[12px] text-ink-3">{a.blurb}</span>
                     </span>

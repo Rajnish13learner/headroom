@@ -1,20 +1,52 @@
 """ORM -> API schema mapping (keeps routers and services free of presentation logic)."""
 
 from app.domain.policy import working_days
-from app.models import AuditLog, LeaveRequest, User
+from app.models import AuditLog, Department, LeaveRequest, Organization, User
 from app.schemas import (
     AttachmentOut,
     AuditOut,
     CommentOut,
+    DepartmentOut,
     LeaveDetail,
     LeaveSummary,
+    OrgOut,
+    OrgSettingsOut,
+    PersonOut,
     StepOut,
     UserOut,
 )
 from app.services.leave_service import viewer_actions
 
 
-def user_out(u: User, *, is_approver: bool = False) -> UserOut:
+def org_out(o: Organization) -> OrgOut:
+    return OrgOut(
+        id=o.id,
+        name=o.name,
+        slug=o.slug,
+        timezone=o.timezone,
+        industry_preset=o.industry_preset,
+    )
+
+
+def org_settings_out(o: Organization) -> OrgSettingsOut:
+    return OrgSettingsOut(
+        id=o.id,
+        name=o.name,
+        slug=o.slug,
+        timezone=o.timezone,
+        industry_preset=o.industry_preset,
+        escalation_threshold_days=o.escalation_threshold_days,
+        max_span_days=o.max_span_days,
+        max_advance_days=o.max_advance_days,
+        max_upload_mb=o.max_upload_mb,
+        max_documents=o.max_documents,
+        min_team_available_ratio=float(o.min_team_available_ratio),
+    )
+
+
+def user_out(
+    u: User, *, is_approver: bool = False, org: Organization | None = None
+) -> UserOut:
     return UserOut(
         id=u.id,
         name=u.name,
@@ -26,6 +58,35 @@ def user_out(u: User, *, is_approver: bool = False) -> UserOut:
         delegate_id=u.delegate_id,
         delegate_name=u.delegate.name if u.delegate else None,
         is_approver=is_approver,
+        organization=org_out(org) if org else None,
+    )
+
+
+def person_out(u: User) -> PersonOut:
+    return PersonOut(
+        id=u.id,
+        name=u.name,
+        email=u.email,
+        role=u.role,
+        title=u.title,
+        employee_code=u.employee_code,
+        department_id=u.department_id,
+        department=u.department.name if u.department else None,
+        manager_id=u.manager_id,
+        manager_name=u.manager.name if u.manager else None,
+        is_active=u.is_active,
+        joined_on=u.joined_on,
+        has_password=bool(u.password_hash),
+    )
+
+
+def department_out(d: Department, member_count: int = 0) -> DepartmentOut:
+    return DepartmentOut(
+        id=d.id,
+        name=d.name,
+        hod_id=d.hod_id,
+        hod_name=d.hod.name if d.hod else None,
+        member_count=member_count,
     )
 
 

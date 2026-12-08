@@ -146,6 +146,7 @@ async def analyse(
     *,
     model: BaseChatModel | None,
     live: bool,
+    org_id: int,
 ) -> dict[str, Any]:
     checks: list[dict[str, str]] = []
 
@@ -154,7 +155,14 @@ async def analyse(
         await session.execute(
             select(Attachment.request_id, Attachment.id)
             .join(LeaveRequest, LeaveRequest.id == Attachment.request_id)
-            .where(Attachment.sha256 == att.sha256, Attachment.request_id != att.request_id)
+            .where(
+                # Reuse detection stays inside the tenant. Two customers uploading the
+                # same blank hospital form is not a signal about either of them, and
+                # telling one about the other would be a leak.
+                Attachment.org_id == org_id,
+                Attachment.sha256 == att.sha256,
+                Attachment.request_id != att.request_id,
+            )
         )
     ).all()
     earlier = [r for r in others if r[1] < att.id]

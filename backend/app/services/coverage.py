@@ -1,8 +1,12 @@
-"""Team coverage: who is off on each day, and whether staffing stays above the minimum.
+"""Capacity: who is off on each day, and whether staffing stays above the minimum.
 
-"Team" = everyone reporting to the same manager (D-021). At an airline that is the unit a
-roster is built around - a line maintenance shift, a crew base. Peers see *who* and *when*,
-never *why* (privacy rule, D-001).
+"Team" is currently everyone reporting to the same manager - the smallest unit that
+actually has to cover for itself, and the one every organisation already has in its org
+chart. Phase 3 widens this to configurable capacity groups (by location, role or skill),
+which is what a hospital rota or a shift-based warehouse needs.
+
+Peers see *who* is away and *when*, never *why*: the reason is private to the requester,
+their approval chain and HR.
 """
 
 from __future__ import annotations
@@ -33,16 +37,27 @@ class DayOff:
     tentative: bool  # pending, not yet approved
 
 
-async def team_members(session: AsyncSession, *, manager_id: int | None) -> list[User]:
+async def team_members(
+    session: AsyncSession, *, org_id: int, manager_id: int | None
+) -> list[User]:
     if manager_id is None:
         return []
-    q = select(User).where(User.manager_id == manager_id).order_by(User.name)
+    q = (
+        select(User)
+        .where(
+            User.org_id == org_id,
+            User.manager_id == manager_id,
+            User.is_active.is_(True),
+        )
+        .order_by(User.name)
+    )
     return list((await session.scalars(q)).all())
 
 
 async def coverage(
     session: AsyncSession,
     *,
+    org_id: int,
     members: list[User],
     start: date,
     end: date,
@@ -61,6 +76,7 @@ async def coverage(
         select(LeaveRequest)
         .options(selectinload(LeaveRequest.employee))
         .where(
+            LeaveRequest.org_id == org_id,
             LeaveRequest.employee_id.in_(ids),
             LeaveRequest.status.in_(ACTIVE),
             LeaveRequest.from_date <= end,
@@ -102,6 +118,7 @@ async def coverage(
 async def suggest_dates(
     session: AsyncSession,
     *,
+    org_id: int,
     members: list[User],
     user_id: int,
     from_date: date,
@@ -116,6 +133,7 @@ async def suggest_dates(
     hi = to_date + timedelta(days=search_days)
     cov = await coverage(
         session,
+        org_id=org_id,
         members=members,
         start=lo,
         end=hi + timedelta(days=length),

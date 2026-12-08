@@ -8,13 +8,13 @@ import { useDelegateCandidates, useNotifications } from '../api/hooks'
 import { useAuth } from '../auth'
 
 const KIND_DOT: Record<string, string> = {
-  approval_needed: 'bg-sunrise',
-  approved: 'bg-cleared',
-  progress: 'bg-violet',
-  rejected: 'bg-hold',
-  info_requested: 'bg-sky-blue',
-  info_provided: 'bg-sky-blue',
-  document_flagged: 'bg-hold',
+  approval_needed: 'bg-accent',
+  approved: 'bg-granted',
+  progress: 'bg-review',
+  rejected: 'bg-declined',
+  info_requested: 'bg-asked',
+  info_provided: 'bg-asked',
+  document_flagged: 'bg-declined',
 }
 
 const ago = (iso: string) => {
@@ -40,19 +40,19 @@ export function NotificationBell({ onOpenRequest }: { onOpenRequest: (id: number
   return (
     <Popover.Root onOpenChange={(o) => !o && unread && readAll.mutate()}>
       <Popover.Trigger asChild>
-        <button aria-label={`Notifications${unread ? `, ${unread} unread` : ''}`} className="press relative grid size-10 place-items-center rounded-full text-ink-2 hover:bg-haze">
+        <button aria-label={`Notifications${unread ? `, ${unread} unread` : ''}`} className="press relative grid size-10 place-items-center rounded-full text-ink-2 hover:bg-inset">
           <Bell className="size-[18px]" />
           {unread > 0 && (
-            <span key={unread} className="bump absolute top-1.5 right-1.5 grid min-w-4 place-items-center rounded-full bg-sunrise-deep px-1 text-[10px] leading-4 font-bold text-white tnum">{unread > 9 ? '9+' : unread}</span>
+            <span key={unread} className="bump absolute top-1.5 right-1.5 grid min-w-4 place-items-center rounded-full bg-accent-deep px-1 text-[10px] leading-4 font-bold text-white tnum">{unread > 9 ? '9+' : unread}</span>
           )}
         </button>
       </Popover.Trigger>
       <Popover.Portal>
-        <Popover.Content align="end" sideOffset={8} collisionPadding={12} className="popover z-50 w-[min(360px,calc(100vw-24px))] rounded-[var(--radius-card)] bg-cloud shadow-float outline-none">
+        <Popover.Content align="end" sideOffset={8} collisionPadding={12} className="popover z-50 w-[min(360px,calc(100vw-24px))] rounded-[var(--radius-card)] bg-surface shadow-float outline-none">
           <div className="flex items-center justify-between border-b border-rule px-4 py-3">
             <span className="text-[13px] font-bold">Notifications</span>
             {unread > 0 && (
-              <button onClick={() => readAll.mutate()} className="press inline-flex items-center gap-1 rounded px-1.5 py-1 text-[12px] font-semibold text-ink-2 hover:bg-haze">
+              <button onClick={() => readAll.mutate()} className="press inline-flex items-center gap-1 rounded px-1.5 py-1 text-[12px] font-semibold text-ink-2 hover:bg-inset">
                 <CheckCheck className="size-3.5" /> Mark all read
               </button>
             )}
@@ -64,7 +64,7 @@ export function NotificationBell({ onOpenRequest }: { onOpenRequest: (id: number
                 <Popover.Close asChild>
                   <button
                     onClick={() => n.requestId && onOpenRequest(n.requestId)}
-                    className={clsx('flex w-full gap-3 px-4 py-2.5 text-left hover:bg-haze/60', !n.read && 'bg-sunrise-wash/40')}
+                    className={clsx('flex w-full gap-3 px-4 py-2.5 text-left hover:bg-inset/60', !n.read && 'bg-accent-wash/40')}
                   >
                     <span className={clsx('mt-1.5 size-2 shrink-0 rounded-full', KIND_DOT[n.kind] ?? 'bg-ink-3')} aria-hidden />
                     <span className="min-w-0 flex-1">
@@ -101,7 +101,7 @@ export function AccountMenu({ onSignOut }: { onSignOut: () => void }) {
   return (
     <Popover.Root>
       <Popover.Trigger asChild>
-        <button className="press flex items-center gap-2.5 rounded-full py-1 pr-1 pl-1 hover:bg-haze sm:pl-3" aria-label="Account">
+        <button className="press flex items-center gap-2.5 rounded-full py-1 pr-1 pl-1 hover:bg-inset sm:pl-3" aria-label="Account">
           <span className="hidden text-right sm:block">
             <span className="block text-[13px] leading-tight font-semibold">{user.name}</span>
             <span className="block text-[11px] leading-tight text-ink-3">{user.title}</span>
@@ -110,14 +110,14 @@ export function AccountMenu({ onSignOut }: { onSignOut: () => void }) {
         </button>
       </Popover.Trigger>
       <Popover.Portal>
-        <Popover.Content align="end" sideOffset={8} collisionPadding={12} className="popover z-50 w-[300px] rounded-[var(--radius-card)] bg-cloud p-2 shadow-float outline-none">
+        <Popover.Content align="end" sideOffset={8} collisionPadding={12} className="popover z-50 w-[300px] rounded-[var(--radius-card)] bg-surface p-2 shadow-float outline-none">
           <div className="px-3 py-2">
             <div className="text-[14px] font-bold">{user.name}</div>
             <div className="text-[12px] text-ink-3">{user.title} · {user.department}</div>
             {user.managerName && <div className="mt-1 text-[12px] text-ink-3">Reports to {user.managerName}</div>}
           </div>
           {user.isApprover && (
-            <div className="mx-1 my-1 rounded-[var(--radius-control)] bg-haze/60 p-3">
+            <div className="mx-1 my-1 rounded-[var(--radius-control)] bg-inset/60 p-3">
               <label htmlFor="delegate" className="flex items-center gap-1.5 text-[12px] font-semibold text-ink-2">
                 <UserRoundCog className="size-3.5" /> Out-of-office delegate
               </label>
@@ -134,7 +134,7 @@ export function AccountMenu({ onSignOut }: { onSignOut: () => void }) {
               <p className="mt-1.5 text-[11px] text-ink-3">Covers your approvals automatically, only on days you're on approved leave.</p>
             </div>
           )}
-          <button onClick={onSignOut} className="press mt-1 flex w-full items-center gap-2 rounded-[var(--radius-control)] px-3 py-2.5 text-left text-[13px] font-semibold text-ink-2 hover:bg-haze">
+          <button onClick={onSignOut} className="press mt-1 flex w-full items-center gap-2 rounded-[var(--radius-control)] px-3 py-2.5 text-left text-[13px] font-semibold text-ink-2 hover:bg-inset">
             <LogOut className="size-4" /> Sign out
           </button>
         </Popover.Content>

@@ -33,7 +33,7 @@ export default function MyLeaves() {
       </div>
       <div className="space-y-4">
         {needsAction.map((l) => (
-          <button key={l.id} onClick={() => setOpen(l.id)} className="press rise flex w-full items-center gap-3 rounded-[var(--radius-card)] bg-sky-wash px-4 py-3 text-left text-[13px] text-sky-blue">
+          <button key={l.id} onClick={() => setOpen(l.id)} className="press rise flex w-full items-center gap-3 rounded-[var(--radius-card)] bg-asked-wash px-4 py-3 text-left text-[13px] text-asked">
             <b>Action needed:</b> your approver asked for more information on request #{String(l.id).padStart(4, '0')}. Tap to respond.
           </button>
         ))}
@@ -43,7 +43,7 @@ export default function MyLeaves() {
             <div className="flex flex-wrap gap-1" role="tablist" aria-label="Filter by status">
               {FILTERS.map((f) => (
                 <button key={f} role="tab" aria-selected={filter === f} onClick={() => setFilter(f)}
-                  className={`press rounded-full px-3 py-1 text-[12px] font-semibold transition-colors ${filter === f ? 'bg-ink text-white' : 'text-ink-2 hover:bg-haze'}`}>
+                  className={`press rounded-full px-3 py-1 text-[12px] font-semibold transition-colors ${filter === f ? 'bg-ink text-white' : 'text-ink-2 hover:bg-inset'}`}>
                   {f === 'ALL' ? 'All' : f === 'OPEN' ? 'In progress' : STATUS[f].label}
                 </button>
               ))}

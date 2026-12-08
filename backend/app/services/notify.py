@@ -12,6 +12,7 @@ from app.models import Notification
 
 async def notify(
     session: AsyncSession,
+    org_id: int,
     user_id: int,
     kind: str,
     title: str,
@@ -20,6 +21,11 @@ async def notify(
 ) -> None:
     session.add(
         Notification(
-            user_id=user_id, kind=kind, title=title[:200], body=body, request_id=request_id
+            org_id=org_id,
+            user_id=user_id,
+            kind=kind,
+            title=title[:200],
+            body=body,
+            request_id=request_id,
         )
     )

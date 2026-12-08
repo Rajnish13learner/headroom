@@ -1,7 +1,14 @@
 """Leave application service - the *only* place leave state changes.
 
 Both the REST API and the AI assistant call these functions, so every rule (validation,
-routing, RBAC, state machine, audit) applies identically regardless of channel.
+routing, RBAC, state machine, audit) applies identically regardless of channel. That single
+write path is also what made multi-tenancy tractable: ``org_id`` had to be threaded through
+one service, not scattered across every route.
+
+Every query here filters on ``org_id`` *and* runs on a tenant-bound session whose RLS
+policies would filter it anyway. Belt and braces, on purpose: the explicit filter documents
+the intent and keeps query plans tenant-leading, while RLS is what makes a filter someone
+forgets in six months harmless instead of a cross-tenant leak.
 """
 
 from __future__ import annotations
@@ -68,33 +75,43 @@ class Upload:
 @dataclass(slots=True)
 class LeaveService:
     session: AsyncSession
+    org_id: int
     policy: LeavePolicy = field(default_factory=lambda: DEFAULT_POLICY)
+    timezone: str = "UTC"  # the organisation's timezone: "today" is a local question
     today: date | None = None  # injectable clock for tests
     _acting_cache: dict[int, set[int]] = field(default_factory=dict)
 
     def _today(self) -> date:
-        return self.today or clock.today()
+        return self.today or clock.today(self.timezone)
 
     # ------------------------------------------------------------------ queries
     def _detail_query(self) -> Select[tuple[LeaveRequest]]:
         # Round trips matter more than query count when the DB is far away (D-025):
         # to-one relations are JOINed into the main query; each collection is one batch.
-        return select(LeaveRequest).options(
-            joinedload(LeaveRequest.employee).joinedload(User.department),
-            joinedload(LeaveRequest.blackout),
-            selectinload(LeaveRequest.steps).options(
-                joinedload(ApprovalStep.approver), joinedload(ApprovalStep.acted_by)
-            ),
-            selectinload(LeaveRequest.attachments),
-            selectinload(LeaveRequest.comments).joinedload(Comment.author),
+        return (
+            select(LeaveRequest)
+            .where(LeaveRequest.org_id == self.org_id)
+            .options(
+                joinedload(LeaveRequest.employee).joinedload(User.department),
+                joinedload(LeaveRequest.blackout),
+                selectinload(LeaveRequest.steps).options(
+                    joinedload(ApprovalStep.approver), joinedload(ApprovalStep.acted_by)
+                ),
+                selectinload(LeaveRequest.attachments),
+                selectinload(LeaveRequest.comments).joinedload(Comment.author),
+            )
         )
 
     def _summary_query(self) -> Select[tuple[LeaveRequest]]:
         """Lists render summaries only: no steps or comments needed."""
-        return select(LeaveRequest).options(
-            joinedload(LeaveRequest.employee).joinedload(User.department),
-            joinedload(LeaveRequest.blackout),
-            selectinload(LeaveRequest.attachments),
+        return (
+            select(LeaveRequest)
+            .where(LeaveRequest.org_id == self.org_id)
+            .options(
+                joinedload(LeaveRequest.employee).joinedload(User.department),
+                joinedload(LeaveRequest.blackout),
+                selectinload(LeaveRequest.attachments),
+            )
         )
 
     async def get(self, request_id: int, viewer: User) -> LeaveRequest:
@@ -123,7 +140,9 @@ class LeaveService:
             select(User.id)
             .join(LeaveRequest, LeaveRequest.employee_id == User.id)
             .where(
+                User.org_id == self.org_id,
                 User.delegate_id == user.id,
+                User.is_active.is_(True),
                 LeaveRequest.status == LeaveStatus.APPROVED,
                 LeaveRequest.from_date <= today,
                 LeaveRequest.to_date >= today,
@@ -141,6 +160,7 @@ class LeaveService:
             self._summary_query()
             .join(ApprovalStep, ApprovalStep.request_id == LeaveRequest.id)
             .where(
+                ApprovalStep.org_id == self.org_id,
                 ApprovalStep.approver_id.in_(ids),
                 LeaveRequest.employee_id != approver.id,
                 ApprovalStep.decision == StepDecision.PENDING,
@@ -157,6 +177,7 @@ class LeaveService:
             self._summary_query()
             .join(ApprovalStep, ApprovalStep.request_id == LeaveRequest.id)
             .where(
+                ApprovalStep.org_id == self.org_id,
                 ApprovalStep.approver_id == approver.id,
                 ApprovalStep.decision != StepDecision.PENDING,
             )
@@ -175,6 +196,7 @@ class LeaveService:
         self, employee_id: int, from_date: date, to_date: date, exclude_id: int | None = None
     ) -> list[LeaveRequest]:
         q = select(LeaveRequest).where(
+            LeaveRequest.org_id == self.org_id,
             LeaveRequest.employee_id == employee_id,
             LeaveRequest.status.not_in([LeaveStatus.REJECTED, LeaveStatus.CANCELLED]),
             LeaveRequest.from_date <= to_date,
@@ -188,13 +210,16 @@ class LeaveService:
         """Colleagues (same manager or same department) off during the same dates."""
         emp = req.employee
         peers = select(User.id).where(
+            User.org_id == self.org_id,
             User.id != emp.id,
+            User.is_active.is_(True),
             (User.manager_id == emp.manager_id) | (User.department_id == emp.department_id),
         )
         q = (
             select(LeaveRequest)
             .options(selectinload(LeaveRequest.employee))
             .where(
+                LeaveRequest.org_id == self.org_id,
                 LeaveRequest.employee_id.in_(peers),
                 LeaveRequest.status.not_in([LeaveStatus.REJECTED, LeaveStatus.CANCELLED]),
                 LeaveRequest.from_date <= req.to_date,
@@ -239,6 +264,7 @@ class LeaveService:
         )
 
         req = LeaveRequest(
+            org_id=self.org_id,
             employee_id=employee.id,
             from_date=from_date,
             to_date=to_date,
@@ -251,10 +277,15 @@ class LeaveService:
             channel=actor.channel,
         )
         req.steps = [
-            ApprovalStep(level=s.level, approver_id=s.approver_id, approver_role=s.approver_role)
+            ApprovalStep(
+                org_id=self.org_id,
+                level=s.level,
+                approver_id=s.approver_id,
+                approver_role=s.approver_role,
+            )
             for s in steps
         ]
-        req.attachments = [_attachment(u, employee.id) for u in uploads]
+        req.attachments = [_attachment(u, employee.id, self.org_id) for u in uploads]
         self.session.add(req)
         try:
             await self.session.flush()
@@ -268,6 +299,7 @@ class LeaveService:
 
         audit.record(
             self.session,
+            org_id=self.org_id,
             actor_id=employee.id,
             channel=actor.channel,
             action="leave.submitted",
@@ -285,6 +317,7 @@ class LeaveService:
         where = f" (blackout: {blackout.name})" if blackout else ""
         await notify(
             self.session,
+            self.org_id,
             steps[0].approver_id,
             "approval_needed",
             f"{employee.name} requested {total} {'day' if total == 1 else 'days'} off",
@@ -348,9 +381,14 @@ class LeaveService:
             kind = {Action.APPROVE: "APPROVAL", Action.REJECT: "REJECTION"}.get(
                 action, "INFO_REQUEST"
             )
-            req.comments.append(Comment(author_id=actor.user.id, kind=kind, body=comment))
+            req.comments.append(
+                Comment(
+                    org_id=self.org_id, author_id=actor.user.id, kind=kind, body=comment
+                )
+            )
         audit.record(
             self.session,
+            org_id=self.org_id,
             actor_id=actor.user.id,
             channel=actor.channel,
             action=f"leave.{action.value.lower()}",
@@ -391,11 +429,14 @@ class LeaveService:
                 s.decision = StepDecision.PENDING
         req.current_level = level
         req.info_requested_level = None
-        req.comments.append(Comment(author_id=actor.user.id, kind="INFO_RESPONSE", body=comment))
+        req.comments.append(Comment(
+            org_id=self.org_id, author_id=actor.user.id, kind="INFO_RESPONSE", body=comment
+        ))
         for u in uploads:
-            req.attachments.append(_attachment(u, actor.user.id))
+            req.attachments.append(_attachment(u, actor.user.id, self.org_id))
         audit.record(
             self.session,
+            org_id=self.org_id,
             actor_id=actor.user.id,
             channel=actor.channel,
             action="leave.info_provided",
@@ -409,6 +450,7 @@ class LeaveService:
         if current:
             await notify(
                 self.session,
+                self.org_id,
                 current.approver_id,
                 "info_provided",
                 f"{actor.user.name} replied to your question",
@@ -430,6 +472,7 @@ class LeaveService:
         _skip_remaining(req, after_level=0)
         audit.record(
             self.session,
+            org_id=self.org_id,
             actor_id=actor.user.id,
             channel=actor.channel,
             action="leave.cancelled",
@@ -442,13 +485,18 @@ class LeaveService:
         return await self.get(req.id, actor.user)
 
     async def get_attachment(self, attachment_id: int, viewer: User) -> Attachment:
-        att = await self.session.get(Attachment, attachment_id)
+        att = await self.session.scalar(
+            select(Attachment).where(
+                Attachment.id == attachment_id, Attachment.org_id == self.org_id
+            )
+        )
         if att is None:
             raise NotFound("We couldn't find that document.")
         await self.get(att.request_id, viewer)  # raises NotFound if viewer lacks access
         await self.session.refresh(att, ["content"])
         audit.record(
             self.session,
+            org_id=self.org_id,
             actor_id=viewer.id,
             channel=Channel.UI,
             action="document.viewed",
@@ -466,6 +514,7 @@ class LeaveService:
         q = (
             select(BlackoutPeriod)
             .where(
+                BlackoutPeriod.org_id == self.org_id,
                 BlackoutPeriod.from_date <= to_date,
                 BlackoutPeriod.to_date >= from_date,
                 (BlackoutPeriod.department_id.is_(None))
@@ -482,6 +531,7 @@ class LeaveService:
         if action is Action.APPROVE and req.status is LeaveStatus.APPROVED:
             await notify(
                 self.session,
+                self.org_id,
                 req.employee_id,
                 "approved",
                 f"Leave approved by {by.name}",
@@ -492,6 +542,7 @@ class LeaveService:
             nxt = next(s for s in req.steps if s.level == req.current_level)
             await notify(
                 self.session,
+                self.org_id,
                 req.employee_id,
                 "progress",
                 f"{by.name} approved - now with {nxt.approver.name}",
@@ -500,6 +551,7 @@ class LeaveService:
             )
             await notify(
                 self.session,
+                self.org_id,
                 nxt.approver_id,
                 "approval_needed",
                 f"{req.employee.name}'s leave needs your sign-off",
@@ -509,6 +561,7 @@ class LeaveService:
         elif action is Action.REJECT:
             await notify(
                 self.session,
+                self.org_id,
                 req.employee_id,
                 "rejected",
                 f"Leave rejected by {by.name}",
@@ -518,6 +571,7 @@ class LeaveService:
         else:
             await notify(
                 self.session,
+                self.org_id,
                 req.employee_id,
                 "info_requested",
                 f"{by.name} needs more information",
@@ -539,30 +593,45 @@ class LeaveService:
         hod_id = None
         if user.department_id:
             hod_id = await self.session.scalar(
-                select(Department.hod_id).where(Department.id == user.department_id)
+                select(Department.hod_id).where(
+                    Department.id == user.department_id, Department.org_id == self.org_id
+                )
             )
         return OrgPerson(id=user.id, role=user.role, manager_id=user.manager_id, hod_id=hod_id)
 
     async def _hr_admin_ids(self) -> list[int]:
-        q = select(User.id).where(User.role == Role.HR_ADMIN).order_by(User.id)
+        q = (
+            select(User.id)
+            .where(
+                User.org_id == self.org_id,
+                User.role == Role.HR_ADMIN,
+                User.is_active.is_(True),
+            )
+            .order_by(User.id)
+        )
         return list((await self.session.scalars(q)).all())
 
     async def stats(self) -> dict[str, object]:
         rows = (
             await self.session.execute(
-                select(LeaveRequest.status, func.count()).group_by(LeaveRequest.status)
+                select(LeaveRequest.status, func.count())
+                .where(LeaveRequest.org_id == self.org_id)
+                .group_by(LeaveRequest.status)
             )
         ).all()
         by_status = {s.value: 0 for s in LeaveStatus} | {r[0].value: r[1] for r in rows}
         cutoff = datetime.now(UTC) - timedelta(hours=48)
         stale = await self.session.scalar(
             select(func.count()).where(
+                LeaveRequest.org_id == self.org_id,
                 LeaveRequest.status.in_([LeaveStatus.PENDING_MANAGER, LeaveStatus.PENDING_HOD]),
                 LeaveRequest.updated_at < cutoff,
             )
         )
         via_ai = await self.session.scalar(
-            select(func.count()).where(LeaveRequest.channel == Channel.ASSISTANT)
+            select(func.count()).where(
+                LeaveRequest.org_id == self.org_id, LeaveRequest.channel == Channel.ASSISTANT
+            )
         )
         return {
             "by_status": by_status,
@@ -634,8 +703,9 @@ def _require_comment(action: Action, comment: str | None) -> str | None:
     return comment
 
 
-def _attachment(u: Upload, uploader_id: int) -> Attachment:
+def _attachment(u: Upload, uploader_id: int, org_id: int) -> Attachment:
     return Attachment(
+        org_id=org_id,
         filename=u.filename[:255],
         content_type=u.content_type,
         size=len(u.content),

@@ -8,10 +8,10 @@ const short = (iso: string) =>
   new Date(iso + 'T00:00:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })
 
 function tone(d: CoverageDay, cov: Coverage) {
-  if (d.short) return { bar: 'bg-hold', cell: 'bg-hold-wash', text: 'text-hold' }
+  if (d.short) return { bar: 'bg-declined', cell: 'bg-declined-wash', text: 'text-declined' }
   if (d.available === cov.minAvailable && cov.teamSize > 1)
-    return { bar: 'bg-amber', cell: 'bg-amber-wash/70', text: 'text-amber' }
-  return { bar: 'bg-cleared/70', cell: 'bg-haze/50', text: 'text-ink-3' }
+    return { bar: 'bg-awaiting', cell: 'bg-awaiting-wash/70', text: 'text-awaiting' }
+  return { bar: 'bg-granted/70', cell: 'bg-inset/50', text: 'text-ink-3' }
 }
 
 /** Per-day team availability. Bar height = share of the team available that day. */
@@ -56,7 +56,7 @@ export function CoverageStrip({
                 cascade && 'cell-in',
                 'relative flex w-9 shrink-0 flex-col items-center rounded-[6px] px-1 pt-1 pb-1.5',
                 t.cell,
-                inRange && 'ring-2 ring-ink ring-offset-1 ring-offset-cloud',
+                inRange && 'ring-2 ring-ink ring-offset-1 ring-offset-surface',
                 d.weekday >= 5 && !inRange && 'opacity-70',
                 inBlackout &&
                   'bg-[repeating-linear-gradient(135deg,transparent_0_4px,rgb(109_40_217/0.10)_4px_8px)]',
@@ -74,10 +74,10 @@ export function CoverageStrip({
       </div>
       <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-[11px] text-ink-3">
         <span className="inline-flex items-center gap-1"><Users className="size-3" /> team of {cov.teamSize} · min {cov.minAvailable} on duty</span>
-        <span className="inline-flex items-center gap-1.5"><i className="size-2 rounded-full bg-cleared/70" /> covered</span>
-        <span className="inline-flex items-center gap-1.5"><i className="size-2 rounded-full bg-amber" /> at minimum</span>
-        <span className="inline-flex items-center gap-1.5"><i className="size-2 rounded-full bg-hold" /> short</span>
-        {blackout && <span className="inline-flex items-center gap-1.5"><i className="size-2 rounded-sm bg-violet/30" /> blackout</span>}
+        <span className="inline-flex items-center gap-1.5"><i className="size-2 rounded-full bg-granted/70" /> covered</span>
+        <span className="inline-flex items-center gap-1.5"><i className="size-2 rounded-full bg-awaiting" /> at minimum</span>
+        <span className="inline-flex items-center gap-1.5"><i className="size-2 rounded-full bg-declined" /> short</span>
+        {blackout && <span className="inline-flex items-center gap-1.5"><i className="size-2 rounded-sm bg-review/30" /> blackout</span>}
       </div>
     </div>
   )
@@ -95,7 +95,7 @@ export function CoverageVerdict({
   return (
     <div className="space-y-2">
       {cov.blackout && (
-        <div className="flex gap-2 rounded-[var(--radius-control)] bg-violet-wash px-3 py-2.5 text-[13px] text-violet">
+        <div className="flex gap-2 rounded-[var(--radius-control)] bg-review-wash px-3 py-2.5 text-[13px] text-review">
           <CalendarRange className="mt-0.5 size-4 shrink-0" aria-hidden />
           <span>
             Overlaps <b>{cov.blackout.name}</b> ({short(cov.blackout.fromDate)} - {short(cov.blackout.toDate)}). Your HOD will also review this request.
@@ -103,7 +103,7 @@ export function CoverageVerdict({
         </div>
       )}
       {shortDays.length > 0 ? (
-        <div className="rounded-[var(--radius-control)] bg-hold-wash px-3 py-2.5 text-[13px] text-hold">
+        <div className="rounded-[var(--radius-control)] bg-declined-wash px-3 py-2.5 text-[13px] text-declined">
           <div className="flex gap-2">
             <AlertTriangle className="mt-0.5 size-4 shrink-0" aria-hidden />
             <span>
@@ -118,7 +118,7 @@ export function CoverageVerdict({
                   key={s.fromDate}
                   type="button"
                   onClick={() => onPick(s)}
-                  className="press rounded-full bg-cloud px-2.5 py-1 font-mono text-[12px] font-semibold text-ink shadow-lift"
+                  className="press rounded-full bg-surface px-2.5 py-1 font-mono text-[12px] font-semibold text-ink shadow-lift"
                 >
                   {short(s.fromDate)}{s.toDate !== s.fromDate && ` - ${short(s.toDate)}`}
                 </button>
@@ -127,7 +127,7 @@ export function CoverageVerdict({
           )}
         </div>
       ) : (
-        <p className="text-[12px] text-cleared">Team stays covered on these dates.</p>
+        <p className="text-[12px] text-granted">Team stays covered on these dates.</p>
       )}
     </div>
   )

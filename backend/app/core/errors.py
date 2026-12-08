@@ -26,7 +26,7 @@ def problem(
     status: int, code: str, title: str, detail: str, extra: dict[str, Any] | None = None
 ) -> JSONResponse:
     body: dict[str, Any] = {
-        "type": f"https://akasa-leave/errors#{code}",
+        "type": f"https://headroom.app/errors#{code}",
         "title": title,
         "status": status,
         "detail": detail,

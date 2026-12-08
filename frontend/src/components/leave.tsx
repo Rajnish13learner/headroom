@@ -20,12 +20,12 @@ export const STATUS: Record<
   LeaveStatus,
   { label: string; short: string; cls: string; icon: typeof Clock3 }
 > = {
-  PENDING_MANAGER: { label: 'Awaiting manager', short: 'Manager', cls: 'bg-amber-wash text-amber', icon: Clock3 },
-  PENDING_HOD: { label: 'Awaiting HOD', short: 'HOD', cls: 'bg-violet-wash text-violet', icon: Clock3 },
-  INFO_REQUESTED: { label: 'Info requested', short: 'Info', cls: 'bg-sky-wash text-sky-blue', icon: MessageCircleQuestion },
-  APPROVED: { label: 'Approved', short: 'Approved', cls: 'bg-cleared-wash text-cleared', icon: CheckCircle2 },
-  REJECTED: { label: 'Rejected', short: 'Rejected', cls: 'bg-hold-wash text-hold', icon: XCircle },
-  CANCELLED: { label: 'Withdrawn', short: 'Withdrawn', cls: 'bg-parked-wash text-parked', icon: Ban },
+  PENDING_MANAGER: { label: 'Awaiting manager', short: 'Manager', cls: 'bg-awaiting-wash text-awaiting', icon: Clock3 },
+  PENDING_HOD: { label: 'Awaiting HOD', short: 'HOD', cls: 'bg-review-wash text-review', icon: Clock3 },
+  INFO_REQUESTED: { label: 'Info requested', short: 'Info', cls: 'bg-asked-wash text-asked', icon: MessageCircleQuestion },
+  APPROVED: { label: 'Approved', short: 'Approved', cls: 'bg-granted-wash text-granted', icon: CheckCircle2 },
+  REJECTED: { label: 'Rejected', short: 'Rejected', cls: 'bg-declined-wash text-declined', icon: XCircle },
+  CANCELLED: { label: 'Withdrawn', short: 'Withdrawn', cls: 'bg-closed-wash text-closed', icon: Ban },
 }
 
 export function StatusBadge({ status, className }: { status: LeaveStatus; className?: string }) {
@@ -79,7 +79,7 @@ export function DateRoute({ from, to, size = 'md' }: { from: string; to: string;
   )
 }
 
-/** Approval chain as legs of a route. Each leg: pending (outline), cleared (green), etc. */
+/** Approval chain as legs of a route. Each leg: pending (outline), granted (green), etc. */
 export function ApprovalLegs({ leave }: { leave: LeaveDetail }) {
   return (
     <ol className="flex flex-col gap-2.5 sm:flex-row sm:flex-wrap sm:items-center sm:gap-x-1 sm:gap-y-2">
@@ -92,16 +92,16 @@ export function ApprovalLegs({ leave }: { leave: LeaveDetail }) {
       {leave.steps.map((s) => {
         const tone =
           s.decision === 'APPROVED'
-            ? 'bg-cleared text-white'
+            ? 'bg-granted text-white'
             : s.decision === 'REJECTED'
-              ? 'bg-hold text-white'
+              ? 'bg-declined text-white'
               : s.decision === 'INFO_REQUESTED'
-                ? 'bg-sky-blue text-white'
+                ? 'bg-asked text-white'
                 : s.decision === 'SKIPPED'
-                  ? 'bg-parked-wash text-parked'
+                  ? 'bg-closed-wash text-closed'
                   : leave.currentLevel === s.level
-                    ? 'bg-amber-wash text-amber ring-2 ring-amber/30'
-                    : 'bg-haze text-ink-3'
+                    ? 'bg-awaiting-wash text-awaiting ring-2 ring-awaiting/30'
+                    : 'bg-inset text-ink-3'
         const role = s.approverRole === 'HR_ADMIN' ? 'HR' : s.approverRole === 'HOD' ? 'HOD' : 'Manager'
         return (
           <li key={s.level} className="flex items-center gap-1">
@@ -135,7 +135,7 @@ export function LeaveRow({
   return (
     <button
       onClick={onOpen}
-      className="group grid w-full grid-cols-[1fr_auto] items-center gap-x-4 gap-y-2 px-4 py-3.5 text-left transition-colors duration-150 hover:bg-haze/60 focus-visible:bg-haze focus-visible:outline-none sm:grid-cols-[minmax(150px,auto)_1fr_auto] sm:px-5"
+      className="group grid w-full grid-cols-[1fr_auto] items-center gap-x-4 gap-y-2 px-4 py-3.5 text-left transition-colors duration-150 hover:bg-inset/60 focus-visible:bg-inset focus-visible:outline-none sm:grid-cols-[minmax(150px,auto)_1fr_auto] sm:px-5"
     >
       <DateRoute from={leave.fromDate} to={leave.toDate} />
       <div className="col-span-2 min-w-0 sm:col-span-1">
@@ -160,17 +160,17 @@ export function LeaveRow({
             </span>
           )}
           {leave.blackoutName && (
-            <span className="inline-flex items-center gap-1 text-violet" title={leave.blackoutName}>
+            <span className="inline-flex items-center gap-1 text-review" title={leave.blackoutName}>
               <CalendarRange className="size-3" aria-hidden /> blackout
             </span>
           )}
           {leave.flaggedDocuments > 0 && (
-            <span className="inline-flex items-center gap-1 font-semibold text-hold">
+            <span className="inline-flex items-center gap-1 font-semibold text-declined">
               <Flag className="size-3" aria-hidden /> doc flagged
             </span>
           )}
           {leave.channel === 'assistant' && (
-            <span className="inline-flex items-center gap-1 text-sunrise-deep">
+            <span className="inline-flex items-center gap-1 text-accent-deep">
               <Sparkles className="size-3" aria-hidden /> via assistant
             </span>
           )}

@@ -69,6 +69,7 @@ async def gather_facts(svc: LeaveService, req: LeaveRequest) -> dict[str, Any]:
     since = datetime.now(UTC) - timedelta(days=90)
     recent = await svc.session.scalar(
         select(func.count()).where(
+            LeaveRequest.org_id == svc.org_id,
             LeaveRequest.employee_id == req.employee_id,
             LeaveRequest.created_at >= since,
             LeaveRequest.id != req.id,
@@ -83,7 +84,7 @@ async def gather_facts(svc: LeaveService, req: LeaveRequest) -> dict[str, Any]:
         "status": req.status.value,
         "requiresDocuments": req.requires_documents,
         "attachments": [a.filename for a in req.attachments],
-        "noticeDays": (req.from_date - clock.today()).days,
+        "noticeDays": (req.from_date - clock.today(svc.timezone)).days,
         "teamOverlaps": [
             {
                 "employeeName": o.employee.name,

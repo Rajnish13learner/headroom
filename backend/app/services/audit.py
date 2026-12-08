@@ -1,5 +1,10 @@
 """Audit trail writer. Called *inside* the same transaction as the change it records,
-so a state change and its audit row commit (or roll back) together."""
+so a state change and its audit row commit (or roll back) together.
+
+``org_id`` is a required argument rather than something read from context: an audit row
+written against the wrong tenant is worse than useless, and making it explicit means the
+type checker catches a missing one at every call site.
+"""
 
 from typing import Any
 
@@ -13,6 +18,7 @@ from app.models import AuditLog
 def record(
     session: AsyncSession,
     *,
+    org_id: int,
     actor_id: int | None,
     channel: Channel,
     action: str,
@@ -24,6 +30,7 @@ def record(
 ) -> None:
     session.add(
         AuditLog(
+            org_id=org_id,
             actor_id=actor_id,
             channel=channel,
             action=action,
@@ -41,5 +48,6 @@ def record(
         entity=entity,
         entity_id=entity_id,
         actor_id=actor_id,
+        org_id=org_id,
         channel=channel.value,
     )

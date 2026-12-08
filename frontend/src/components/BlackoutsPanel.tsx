@@ -39,7 +39,7 @@ export function BlackoutsPanel() {
           setErr(missing)
           if (!Object.keys(missing).length) create.mutate()
         }}
-        className="space-y-3 rounded-[var(--radius-card)] bg-haze/50 p-4"
+        className="space-y-3 rounded-[var(--radius-card)] bg-inset/50 p-4"
       >
         <h3 className="text-[14px] font-bold">New blackout</h3>
         <div>
@@ -68,7 +68,7 @@ export function BlackoutsPanel() {
           <ul className="divide-y divide-rule">
             {q.data.map((b) => (
               <li key={b.id} className="flex items-center gap-4 py-3">
-                <div className="grid size-10 shrink-0 place-items-center rounded-[var(--radius-control)] bg-violet-wash text-violet"><CalendarRange className="size-5" /></div>
+                <div className="grid size-10 shrink-0 place-items-center rounded-[var(--radius-control)] bg-review-wash text-review"><CalendarRange className="size-5" /></div>
                 <div className="min-w-0 flex-1">
                   <div className="text-[14px] font-semibold">{b.name} <span className="font-normal text-ink-3">· {b.department ?? 'Organisation-wide'}</span></div>
                   <div className="font-mono text-[12px] text-ink-2 tnum">{fmt(b.fromDate)} → {fmt(b.toDate)}</div>

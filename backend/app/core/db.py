@@ -1,4 +1,32 @@
-"""Async SQLAlchemy engine/session management."""
+"""Async SQLAlchemy engine/session management.
+
+Sessions here are *tenant-bound*: see ``app.core.tenancy``. The ordering matters and is
+easy to get wrong, so it is spelled out:
+
+``get_session`` depends on ``token_claims``, which decodes the bearer token without
+touching the database. That way the organisation is already known when the session opens,
+and the very first statement on it binds the tenant - no query ever runs un-scoped.
+
+A session that opens with no claims stays unbound. Exactly four things run that way, all
+of them genuinely platform-level and all explicitly scoped in code: resolving a workspace
+slug at sign-in, creating a workspace at sign-up, parsing an invitation token, and the
+health probes. No authenticated request is ever served on an unbound session.
+
+How much protection "unbound" gives depends on the connecting role, so it is worth being
+exact rather than reassuring:
+
+* Connected as a **non-superuser owner** (the usual production setup), FORCE ROW LEVEL
+  SECURITY applies, ``current_setting('app.org_id', true)`` is NULL, and ``org_id = NULL``
+  matches nothing - an unbound session reads no tenant rows.
+* Connected as a **superuser** (the default in docker-compose, and some managed tiers),
+  RLS is bypassed outright. FORCE does not change that.
+
+Enforcement therefore does not rest on how the connection happens to be configured: every
+tenant-bound session also does ``SET LOCAL ROLE headroom_app``, dropping to a role that is
+neither owner nor superuser, for the life of the transaction. That is what makes the
+policies bind. ``check_connection_privileges`` logs a warning at startup when the app is a
+superuser, because it means the unbound window is wider than it needs to be.
+"""
 
 from collections.abc import AsyncIterator
 from datetime import datetime
@@ -66,7 +94,48 @@ async def dispose_engine() -> None:
     _engine, _sessionmaker = None, None
 
 
-async def get_session() -> AsyncIterator[AsyncSession]:
-    """FastAPI dependency: one session per request. Services own commit boundaries."""
-    async with get_sessionmaker()() as session:
-        yield session
+async def open_session(org_id: int | None) -> AsyncIterator[AsyncSession]:
+    """A session bound to ``org_id`` for background work, seeding and tests.
+
+    The organisation is scoped to this block. Without that, binding would outlive the
+    session on the same task and the *next* piece of work would silently inherit it - which
+    is harmless for reads but rejects writes aimed at any other tenant.
+    """
+    from app.core.tenancy import bind_session, use_org
+
+    with use_org(None):
+        async with get_sessionmaker()() as session:
+            if org_id is not None:
+                await bind_session(session, org_id)
+            yield session
+
+
+async def check_connection_privileges() -> None:
+    """Log how strong the database-side isolation actually is on this deployment."""
+    from sqlalchemy import text
+
+    from app.core.logging import log
+
+    try:
+        async with get_engine().connect() as conn:
+            row = (
+                await conn.execute(
+                    text(
+                        "SELECT current_user, "
+                        "(SELECT usesuper FROM pg_user WHERE usename = current_user)"
+                    )
+                )
+            ).one()
+    except Exception as e:  # pragma: no cover - never block startup on a diagnostic
+        log.warning("privilege_check_failed", error=repr(e))
+        return
+    user, is_super = row[0], bool(row[1])
+    if is_super:
+        log.warning(
+            "db_connection_is_superuser",
+            user=user,
+            detail="RLS is bypassed on unbound sessions. Tenant-bound requests are still "
+            "enforced via SET LOCAL ROLE. Connect as a non-superuser owner in production.",
+        )
+    else:
+        log.info("db_privileges_ok", user=user, rls_enforced_unbound=True)

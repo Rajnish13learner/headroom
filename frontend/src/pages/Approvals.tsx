@@ -24,7 +24,7 @@ export default function Approvals() {
               ? 'Nothing is waiting on you.'
               : <>
                   <b className="text-ink tnum">{pending.data.length}</b> {pending.data.length === 1 ? 'request is' : 'requests are'} waiting on you, oldest first
-                  {longCount > 0 && <>, <b className="text-violet tnum">{longCount}</b> longer than 3 days</>}.
+                  {longCount > 0 && <>, <b className="text-review tnum">{longCount}</b> longer than 3 days</>}.
                 </>}
         </p>
       </div>
@@ -32,7 +32,7 @@ export default function Approvals() {
         <div className="flex gap-1 border-b border-rule px-4 py-3" role="tablist">
           {(['pending', 'history'] as const).map((t) => (
             <button key={t} role="tab" aria-selected={tab === t} onClick={() => setTab(t)}
-              className={`press rounded-full px-3.5 py-1.5 text-[13px] font-semibold ${tab === t ? 'bg-ink text-white' : 'text-ink-2 hover:bg-haze'}`}>
+              className={`press rounded-full px-3.5 py-1.5 text-[13px] font-semibold ${tab === t ? 'bg-ink text-white' : 'text-ink-2 hover:bg-inset'}`}>
               {t === 'pending' ? `Pending${pending.data?.length ? ` · ${pending.data.length}` : ''}` : 'Handled by me'}
             </button>
           ))}

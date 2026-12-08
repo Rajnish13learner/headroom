@@ -53,7 +53,7 @@ type Values = { fromDate: string; toDate: string; reason: string }
 
 export function ApplyForm({ prefill, onSubmitted }: { prefill?: Prefill | null; onSubmitted?: (id: number) => void }) {
   const policy = usePolicy()
-  if (!policy.data) return <div className="h-72 animate-pulse rounded-[var(--radius-card)] bg-cloud shadow-lift" />
+  if (!policy.data) return <div className="h-72 animate-pulse rounded-[var(--radius-card)] bg-surface shadow-lift" />
   return <Form policy={policy.data} prefill={prefill} onSubmitted={onSubmitted} />
 }
 
@@ -117,14 +117,14 @@ function Form({ policy, prefill, onSubmitted }: { policy: Policy; prefill?: Pref
   }
 
   return (
-    <form onSubmit={handleSubmit(onSubmit)} noValidate className="rounded-[var(--radius-card)] bg-cloud p-5 shadow-lift sm:p-6">
+    <form onSubmit={handleSubmit(onSubmit)} noValidate className="rounded-[var(--radius-card)] bg-surface p-5 shadow-lift sm:p-6">
       <div className="mb-5 flex items-end justify-between gap-4">
         <div>
           <h2 className="text-[18px] font-bold text-ink">Apply for leave</h2>
           <p className="text-[13px] text-ink-3">You'll be notified at each approval step.</p>
         </div>
         <div className="text-right" aria-live="polite">
-          <div className={clsx('font-mono text-[28px] leading-none font-semibold tnum transition-colors', total ? (needsDocs ? 'text-violet' : 'text-ink') : 'text-ink-3')}>
+          <div className={clsx('font-mono text-[28px] leading-none font-semibold tnum transition-colors', total ? (needsDocs ? 'text-review' : 'text-ink') : 'text-ink-3')}>
             {String(total).padStart(2, '0')}
           </div>
           <div className="mt-1 text-[11px] font-semibold tracking-wide text-ink-3 uppercase">
@@ -170,13 +170,13 @@ function Form({ policy, prefill, onSubmitted }: { policy: Policy; prefill?: Pref
 
       <div className={clsx('grid transition-[grid-template-rows,opacity] duration-300', needsDocs ? 'mt-4 grid-rows-[1fr] opacity-100' : 'grid-rows-[0fr] opacity-0')} aria-hidden={!needsDocs}>
         <div className="overflow-hidden">
-          <div className="flex gap-2.5 rounded-[var(--radius-control)] bg-violet-wash px-3.5 py-3 text-[13px] text-violet">
+          <div className="flex gap-2.5 rounded-[var(--radius-control)] bg-review-wash px-3.5 py-3 text-[13px] text-review">
             <Info className="mt-0.5 size-4 shrink-0" aria-hidden />
             <span>
               More than {policy.escalationThresholdDays} consecutive days needs a <b>supporting document</b> and is approved by your <b>Manager, then your HOD</b>.
             </span>
           </div>
-          <label className={clsx('mt-3 flex cursor-pointer flex-col items-center gap-1 rounded-[var(--radius-card)] border-2 border-dashed px-4 py-5 text-center transition-colors', fileErr ? 'border-hold/50 bg-hold-wash/40' : 'border-rule-strong hover:border-sunrise/50 hover:bg-sunrise-wash/40')}>
+          <label className={clsx('mt-3 flex cursor-pointer flex-col items-center gap-1 rounded-[var(--radius-card)] border-2 border-dashed px-4 py-5 text-center transition-colors', fileErr ? 'border-declined/50 bg-declined-wash/40' : 'border-rule-strong hover:border-accent/50 hover:bg-accent-wash/40')}>
             <FileUp className="size-5 text-ink-3" aria-hidden />
             <span className="text-[13px] font-semibold text-ink">Upload medical certificate or proof</span>
             <span className="text-[12px] text-ink-3">PDF, PNG or JPG · up to {policy.maxUploadMb} MB each</span>
@@ -185,10 +185,10 @@ function Form({ policy, prefill, onSubmitted }: { policy: Policy; prefill?: Pref
           {files.length > 0 && (
             <ul className="mt-2 space-y-1.5">
               {files.map((f, i) => (
-                <li key={i} className="flex items-center gap-2 rounded-[var(--radius-control)] bg-haze/70 px-3 py-2 text-[13px]">
+                <li key={i} className="flex items-center gap-2 rounded-[var(--radius-control)] bg-inset/70 px-3 py-2 text-[13px]">
                   <span className="flex-1 truncate font-semibold text-ink">{f.name}</span>
                   <span className="tnum text-ink-3">{(f.size / 1024).toFixed(0)} KB</span>
-                  <button type="button" aria-label={`Remove ${f.name}`} className="press rounded p-1 text-ink-3 hover:bg-cloud hover:text-hold" onClick={() => setFiles(files.filter((_, j) => j !== i))}>
+                  <button type="button" aria-label={`Remove ${f.name}`} className="press rounded p-1 text-ink-3 hover:bg-surface hover:text-declined" onClick={() => setFiles(files.filter((_, j) => j !== i))}>
                     <Trash2 className="size-4" />
                   </button>
                 </li>
@@ -199,7 +199,7 @@ function Form({ policy, prefill, onSubmitted }: { policy: Policy; prefill?: Pref
       </div>
       <FieldError id="file-err">{fileErr}</FieldError>
 
-      {formErr && <div role="alert" className="mt-4 rounded-[var(--radius-control)] bg-hold-wash px-3.5 py-3 text-[13px] font-medium text-hold">{formErr}</div>}
+      {formErr && <div role="alert" className="mt-4 rounded-[var(--radius-control)] bg-declined-wash px-3.5 py-3 text-[13px] font-medium text-declined">{formErr}</div>}
 
       <Button type="submit" variant="primary" className="mt-5 w-full" loading={apply.isPending}>
         Submit request

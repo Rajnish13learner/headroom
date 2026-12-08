@@ -1,7 +1,7 @@
 [project]
-name = "akasa-leave"
+name = "headroom"
 version = "0.1.0"
-description = "Employee Leave Management System API"
+description = "Headroom - multi-tenant leave and absence management API"
 requires-python = ">=3.11"
 dependencies = [
     "alembic>=1.20.1",

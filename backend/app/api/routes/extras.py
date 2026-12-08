@@ -12,10 +12,9 @@ from sqlalchemy.orm import selectinload
 
 from app.ai.doc_check import analyse
 from app.ai.runtime import ai_runtime
-from app.api.deps import CurrentUser, HRUser, LeaveServiceDep, SessionDep
+from app.api.deps import CurrentOrg, CurrentUser, HRUser, LeaveServiceDep, SessionDep
 from app.core import clock
-from app.core.config import get_settings
-from app.core.db import get_sessionmaker
+from app.core.db import open_session
 from app.core.hardening import ai_limiter
 from app.core.logging import log
 from app.domain.enums import Channel, Role
@@ -34,6 +33,7 @@ router = APIRouter(tags=["operations"])
 @router.get("/coverage")
 async def coverage_for_dates(
     user: CurrentUser,
+    org: CurrentOrg,
     session: SessionDep,
     svc: LeaveServiceDep,
     from_date: date = Query(alias="fromDate"),
@@ -47,17 +47,18 @@ async def coverage_for_dates(
     """
     if (to_date - from_date).days > 62 or to_date < from_date:
         raise ValidationFailed("Pick a range of up to two months.")
-    ratio = get_settings().min_team_available_ratio
+    ratio = float(org.min_team_available_ratio)
     if request_id is not None:
         req = await svc.get(request_id, user)
         subject = req.employee
         hypothetical = None
     else:
         subject, hypothetical = user, (user.id, from_date, to_date)
-    members = await team_members(session, manager_id=subject.manager_id)
+    members = await team_members(session, org_id=org.id, manager_id=subject.manager_id)
     pad = timedelta(days=3)
     cov = await coverage(
         session,
+        org_id=org.id,
         members=members,
         start=from_date - pad,
         end=to_date + pad,
@@ -70,12 +71,13 @@ async def coverage_for_dates(
     if short:
         suggestions = await suggest_dates(
             session,
+            org_id=org.id,
             members=members,
             user_id=subject.id,
             from_date=from_date,
             to_date=to_date,
             min_available_ratio=ratio,
-            today=clock.today(),
+            today=clock.today(org.timezone),
         )
     blackout = await svc.find_blackout(subject, from_date, to_date)
     return {
@@ -97,6 +99,7 @@ async def coverage_for_dates(
 @router.get("/coverage/team")
 async def team_calendar(
     user: CurrentUser,
+    org: CurrentOrg,
     session: SessionDep,
     start: date | None = None,
     days: int = Query(default=28, ge=7, le=62),
@@ -104,18 +107,20 @@ async def team_calendar(
 ) -> dict[str, Any]:
     """Roster view for a manager's direct reports (HR may view any manager's team)."""
     mid = manager_id if (manager_id and user.role is Role.HR_ADMIN) else user.id
-    members = await team_members(session, manager_id=mid)
-    start = start or clock.today()
+    members = await team_members(session, org_id=org.id, manager_id=mid)
+    start = start or clock.today(org.timezone)
     cov = await coverage(
         session,
+        org_id=org.id,
         members=members,
         start=start,
         end=start + timedelta(days=days - 1),
-        min_available_ratio=get_settings().min_team_available_ratio,
+        min_available_ratio=float(org.min_team_available_ratio),
     )
     blackouts = (
         await session.scalars(
             select(BlackoutPeriod).where(
+                BlackoutPeriod.org_id == org.id,
                 BlackoutPeriod.to_date >= start,
                 BlackoutPeriod.from_date <= start + timedelta(days=days),
             )
@@ -134,7 +139,11 @@ async def team_calendar(
 async def _attachment_for_reviewer(
     svc: LeaveService, user: User, attachment_id: int
 ) -> tuple[Attachment, LeaveRequest]:
-    att = await svc.session.get(Attachment, attachment_id)
+    att = await svc.session.scalar(
+        select(Attachment).where(
+            Attachment.id == attachment_id, Attachment.org_id == svc.org_id
+        )
+    )
     if att is None:
         raise NotFound("We couldn't find that document.")
     req = await svc.get(att.request_id, user)
@@ -148,28 +157,40 @@ async def _attachment_for_reviewer(
     return att, req
 
 
-async def run_document_checks(request_id: int) -> None:
-    """Background task after upload: pre-check every unchecked document of a request."""
+async def run_document_checks(org_id: int, request_id: int) -> None:
+    """Background task after upload: pre-check every unchecked document of a request.
+
+    Runs after the response has been sent, on its own session, so it binds the tenant
+    itself: a background task has no request to inherit context from.
+    """
     try:
-        async with get_sessionmaker()() as session:
+        async for session in open_session(org_id):
             req = await session.scalar(
                 select(LeaveRequest)
                 .options(selectinload(LeaveRequest.employee))
-                .where(LeaveRequest.id == request_id)
+                .where(LeaveRequest.id == request_id, LeaveRequest.org_id == org_id)
             )
+            if req is None:
+                return
             atts = (
                 await session.scalars(
                     select(Attachment).where(
-                        Attachment.request_id == request_id, Attachment.ai_check.is_(None)
+                        Attachment.org_id == org_id,
+                        Attachment.request_id == request_id,
+                        Attachment.ai_check.is_(None),
                     )
                 )
             ).all()
             for att in atts:
                 await session.refresh(att, ["content"])
-                att.ai_check = await analyse(session, att, req, model=_model(), live=_live())  # type: ignore[arg-type]
+                att.ai_check = await analyse(
+                    session, att, req, model=_model(), live=_live(), org_id=org_id
+                )
             await session.commit()
     except Exception as e:  # never let a pre-check failure affect the request
-        log.warning("document_check_failed", request_id=request_id, error=repr(e))
+        log.warning(
+            "document_check_failed", org_id=org_id, request_id=request_id, error=repr(e)
+        )
 
 
 def _model():  # type: ignore[no-untyped-def]
@@ -187,7 +208,9 @@ async def check_document(
     ai_limiter.check(f"user:{user.id}")
     att, req = await _attachment_for_reviewer(svc, user, attachment_id)
     await session.refresh(att, ["content"])
-    att.ai_check = await analyse(session, att, req, model=_model(), live=_live())
+    att.ai_check = await analyse(
+        session, att, req, model=_model(), live=_live(), org_id=svc.org_id
+    )
     await session.commit()
     return att.ai_check
 
@@ -212,6 +235,7 @@ async def verify_document(
     att.verified_by, att.verified_at = user.id, datetime.now(UTC)
     audit.record(
         session,
+        org_id=user.org_id,
         actor_id=user.id,
         channel=Channel.UI,
         action=f"document.{body.decision.lower()}",
@@ -224,6 +248,7 @@ async def verify_document(
     if body.decision == "FLAGGED":
         await notify(
             session,
+            user.org_id,
             req.employee_id,
             "document_flagged",
             f"{user.name} flagged '{att.filename}'",
@@ -256,11 +281,16 @@ def _blackout_out(b: BlackoutPeriod) -> dict[str, Any]:
 
 
 @router.get("/blackouts")
-async def list_blackouts(user: CurrentUser, session: SessionDep) -> list[dict[str, Any]]:
+async def list_blackouts(
+    user: CurrentUser, org: CurrentOrg, session: SessionDep
+) -> list[dict[str, Any]]:
     q = (
         select(BlackoutPeriod)
         .options(selectinload(BlackoutPeriod.department))
-        .where(BlackoutPeriod.to_date >= clock.today())
+        .where(
+            BlackoutPeriod.org_id == org.id,
+            BlackoutPeriod.to_date >= clock.today(org.timezone),
+        )
         .order_by(BlackoutPeriod.from_date)
     )
     if user.role is not Role.HR_ADMIN:
@@ -272,13 +302,26 @@ async def list_blackouts(user: CurrentUser, session: SessionDep) -> list[dict[st
 
 
 @router.post("/admin/blackouts", status_code=201)
-async def create_blackout(body: BlackoutIn, user: HRUser, session: SessionDep) -> dict[str, Any]:
+async def create_blackout(
+    body: BlackoutIn, user: HRUser, org: CurrentOrg, session: SessionDep
+) -> dict[str, Any]:
     if body.to_date < body.from_date:
         raise ValidationFailed(
             "End date can't be before the start date.",
             details={"fields": {"toDate": "Must be on/after the start."}},
         )
+    if body.department_id is not None:
+        from app.models import Department
+
+        ok = await session.scalar(
+            select(Department.id).where(
+                Department.id == body.department_id, Department.org_id == org.id
+            )
+        )
+        if not ok:
+            raise NotFound("We couldn't find that department.")
     b = BlackoutPeriod(
+        org_id=org.id,
         name=body.name.strip(),
         reason=body.reason,
         from_date=body.from_date,
@@ -290,6 +333,7 @@ async def create_blackout(body: BlackoutIn, user: HRUser, session: SessionDep) -
     await session.flush()
     audit.record(
         session,
+        org_id=org.id,
         actor_id=user.id,
         channel=Channel.UI,
         action="blackout.created",
@@ -308,12 +352,19 @@ async def create_blackout(body: BlackoutIn, user: HRUser, session: SessionDep) -
 
 
 @router.delete("/admin/blackouts/{blackout_id}", status_code=204)
-async def delete_blackout(blackout_id: int, user: HRUser, session: SessionDep) -> None:
-    b = await session.get(BlackoutPeriod, blackout_id)
+async def delete_blackout(
+    blackout_id: int, user: HRUser, org: CurrentOrg, session: SessionDep
+) -> None:
+    b = await session.scalar(
+        select(BlackoutPeriod).where(
+            BlackoutPeriod.id == blackout_id, BlackoutPeriod.org_id == org.id
+        )
+    )
     if b is None:
-        raise NotFound("That blackout period doesn't exist.")
+        raise NotFound("That freeze window doesn't exist.")
     audit.record(
         session,
+        org_id=org.id,
         actor_id=user.id,
         channel=Channel.UI,
         action="blackout.deleted",
@@ -331,13 +382,17 @@ async def notifications(user: CurrentUser, session: SessionDep) -> dict[str, Any
     rows = (
         await session.scalars(
             select(Notification)
-            .where(Notification.user_id == user.id)
+            .where(Notification.org_id == user.org_id, Notification.user_id == user.id)
             .order_by(Notification.id.desc())
             .limit(30)
         )
     ).all()
     unread = await session.scalar(
-        select(func.count()).where(Notification.user_id == user.id, Notification.read_at.is_(None))
+        select(func.count()).where(
+            Notification.org_id == user.org_id,
+            Notification.user_id == user.id,
+            Notification.read_at.is_(None),
+        )
     )
     return {
         "unread": unread or 0,
@@ -360,7 +415,11 @@ async def notifications(user: CurrentUser, session: SessionDep) -> dict[str, Any
 async def read_all(user: CurrentUser, session: SessionDep) -> None:
     await session.execute(
         update(Notification)
-        .where(Notification.user_id == user.id, Notification.read_at.is_(None))
+        .where(
+            Notification.org_id == user.org_id,
+            Notification.user_id == user.id,
+            Notification.read_at.is_(None),
+        )
         .values(read_at=datetime.now(UTC))
     )
     await session.commit()
@@ -375,7 +434,12 @@ class DelegateIn(ApiModel):
 async def delegate_candidates(user: CurrentUser, session: SessionDep) -> list[dict[str, Any]]:
     q = (
         select(User)
-        .where(User.id != user.id, User.role.in_([Role.MANAGER, Role.HOD, Role.HR_ADMIN]))
+        .where(
+            User.org_id == user.org_id,
+            User.id != user.id,
+            User.is_active.is_(True),
+            User.role.in_([Role.MANAGER, Role.HOD, Role.HR_ADMIN]),
+        )
         .order_by(User.name)
     )
     return [
@@ -388,13 +452,24 @@ async def delegate_candidates(user: CurrentUser, session: SessionDep) -> list[di
 async def set_delegate(body: DelegateIn, user: CurrentUser, session: SessionDep) -> dict[str, Any]:
     if body.delegate_id == user.id:
         raise ValidationFailed("You can't delegate to yourself.")
-    delegate = await session.get(User, body.delegate_id) if body.delegate_id else None
+    delegate = (
+        await session.scalar(
+            select(User).where(
+                User.id == body.delegate_id,
+                User.org_id == user.org_id,
+                User.is_active.is_(True),
+            )
+        )
+        if body.delegate_id
+        else None
+    )
     if body.delegate_id and delegate is None:
-        raise NotFound("That person doesn't exist.")
+        raise NotFound("We couldn't find that person on your team.")
     before = {"delegateId": user.delegate_id}
     user.delegate_id = body.delegate_id
     audit.record(
         session,
+        org_id=user.org_id,
         actor_id=user.id,
         channel=Channel.UI,
         action="user.delegate_set",
